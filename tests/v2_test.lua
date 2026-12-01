@@ -663,5 +663,18 @@ do
     check("cruise: never reverses while it wants more speed", reversed == 0, reversed)
 end
 
+-- 21. TAKE OFF and AUTO-LAND share one button: a second tap (or a held
+--     right-click repeating) right after take-off must not start a landing.
+do
+    local w = World.new({ loop_ticks = 3 })
+    w.fl:takeoff()
+    check("take-off guard: on after take-off", w.fl.takeoff_guard ~= nil)
+    w:run(2)
+    check("take-off guard: still on at 2 s", w.fl.takeoff_guard ~= nil and w.fl.phase == "flying", w.fl.phase)
+    w:run(4)
+    check("take-off guard: off after 5 s", w.fl.takeoff_guard == nil)
+    check("take-off guard: no landing started", w.fl.phase == "flying", w.fl.phase)
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

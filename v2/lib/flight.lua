@@ -115,6 +115,7 @@ function Flight:takeoff()
     self.phase = "flying"
     self:holdHere()
     self.alt_target = self.est.s.alt + (self.t.vertical.takeoff_climb or 20)
+    self.takeoff_guard = self.t.vertical.takeoff_guard or 5
     self.ctl:softReset()
     self:notify("TAKEOFF")
     -- (the take-off direction check is retired: on this ship it never
@@ -374,6 +375,10 @@ function Flight:update(dt, keys)
     local raw = self.hw.ship()
     local s = self.est:update(raw, dt)
     self.prox = self.hw.proximity()
+    if self.takeoff_guard then
+        self.takeoff_guard = self.takeoff_guard - dt
+        if self.takeoff_guard <= 0 or self.phase ~= "flying" then self.takeoff_guard = nil end
+    end
 
     -- gear: down whenever the sensor sees ground; settle counter after deploy
     local pc = self.shipcfg.proximity or {}

@@ -20,6 +20,7 @@ return {
     vertical = {
         throttle_hold = true,
         takeoff_climb = 20,  -- m the TAKE OFF button (or SPACE when parked) climbs
+        takeoff_guard = 5,   -- s
         alt_gain = 0.8,      -- (m/s) per m of altitude error
         brake_accel = 1.5,   -- m/s^2 used to shape the stop onto a target
         climb_max = 6,       -- m/s

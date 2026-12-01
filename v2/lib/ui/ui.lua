@@ -673,6 +673,7 @@ function UI:ctrl(m, static)
     local items = {
         fl.phase == "parked"
             and { "ctl:land", "TAKE OFF", "", "primary" }
+            or fl.takeoff_guard and { "ctl:land", "TAKING OFF", "", "active" }
             or { "ctl:land", landing and "LANDING" or "AUTO-LAND", landing and "TAP TO CANCEL" or "DESCEND HERE", landing and "active" or (fl.phase == "flying" and "primary" or "off") },
         { "ctl:gear", "GEAR " .. (fl.gear_down and "DOWN" or "UP"), "TAP TO " .. (fl.gear_down and "RAISE" or "LOWER"), fl:feature("gear") and "normal" or "off" },
         { "ctl:mode", fl.mode:upper(), "SHIFT TOGGLES", (fl.phase == "flying" and not fl.ap and fl:feature("cruise_mode")) and "normal" or "off" },
@@ -944,6 +945,13 @@ end
 
 -- touch in PIXELS -> action string (or nil)
 -- While the tour is up only its own buttons answer (nothing underneath).
+-- Touch repeat filter
+function UI:repeated(a, now)
+    local last = self.last_touch
+    self.last_touch = { a = a, t = now }
+    return a ~= nil and last ~= nil and last.a == a and now - last.t < 0.5
+end
+
 function UI:touch(px, py)
     local hits = self.tour and (self.tour.hits or {}) or self.hits
     for i = #hits, 1, -1 do

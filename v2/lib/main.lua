@@ -321,6 +321,7 @@ local function act(a)
     if a == "ctl:land" then
         if fl.phase == "parked" then fl:takeoff() return end
         if fl.phase == "landing" then return fl:cancelLanding() end
+        if fl.takeoff_guard then return say("TAKING OFF") end
         if fl.ap then fl.ap:cancel("AUTO-LAND") fl.ap = nil end
         local ok, why = fl:beginLanding({})
         if not ok then say(why, D.C.warn) end
@@ -962,6 +963,10 @@ function Main.run(opts)
                 if ev[2] == app.mon_name and D.ok then a = app.ui:touch(px, py) end
                 local what = a or (ev[2] ~= app.mon_name and ("other monitor " .. tostring(ev[2]))
                     or (D.ok and "nothing there" or "no graphics"))
+                if app.ui:repeated(a, os.clock()) then
+                    what = what .. " (held: repeat ignored)"
+                    a = nil
+                end
                 print(string.format("touch %d,%d -> %s", ev[3], ev[4], what))
                 U.log("touch %s %d,%d -> %s", tostring(ev[2]), ev[3], ev[4], what)
                 if a then actions[#actions + 1] = a end

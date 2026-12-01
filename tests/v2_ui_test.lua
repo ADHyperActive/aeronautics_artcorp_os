@@ -241,5 +241,16 @@ do
     D.init(real, true)
 end
 
+-- held right-click: the same button repeating within 0.5 s counts once
+do
+    local u = UI.new and UI.new() or setmetatable({}, { __index = UI })
+    check("touch repeat: first tap passes", not u:repeated("ctl:land", 10.0))
+    check("touch repeat: held repeat dropped", u:repeated("ctl:land", 10.2))
+    check("touch repeat: still held, still dropped", u:repeated("ctl:land", 10.4))
+    check("touch repeat: a new tap later passes", not u:repeated("ctl:land", 11.5))
+    check("touch repeat: another button passes", not u:repeated("ctl:gear", 11.6))
+    check("touch repeat: empty spot never filtered", not u:repeated(nil, 11.7))
+end
+
 print(string.format("v2_ui_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_ui_test FAILED", 0) end

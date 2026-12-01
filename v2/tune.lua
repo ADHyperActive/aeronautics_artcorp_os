@@ -51,6 +51,7 @@ return {
         -- stable over every lag/response case. A faster roll trim (ki) was
         -- tried: it overshoots its trim and slides the hull further.)
         roll = { kp = 0.03, kd = 0.12, deadband = 0.4 },
+        rear_roll_ki = 0.008, -- prop units per degree-second at full rear thrust
         ki = 0.005,          -- prop units per degree-second (slow hull trim:
                              -- holds off the natural slight nose-down pitch)
         int_limit = 2,

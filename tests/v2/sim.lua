@@ -77,6 +77,8 @@ local DEFAULTS = {
     hull_pitch = 0,                -- deg/s^2 constant disturbances
     hull_roll = 0,
     hull_yaw = 0,
+    rear_roll = 0,                 -- deg/s^2 of roll torque at full rear thrust (the
+                                   -- real hull rolls ~5 deg right at cruise speed)
     self_level = 0.1,              -- deg/s^2 per deg: natural righting (the real
                                    -- hull is steady and resists roll)
     self_level_roll = 0.15,
@@ -238,7 +240,7 @@ function Sim:step(dt)
         -- angular: body rates (x = roll axis, y = yaw axis, z = pitch axis)
         local w = self.w
         local I = p.inertia
-        local dist = { math.rad(p.hull_roll), math.rad(-p.hull_yaw), math.rad(p.hull_pitch) }
+        local dist = { math.rad(p.hull_roll + p.rear_roll * rear / math.max(p.rear_accel * 15, 1e-9)), math.rad(-p.hull_yaw), math.rad(p.hull_pitch) }
         -- natural self-levelling: the hull rights itself in pitch and roll
         if p.self_level ~= 0 then
             local _, ry0 = rot(self.q, 0, 0, 1)

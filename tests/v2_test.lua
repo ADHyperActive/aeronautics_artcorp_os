@@ -676,5 +676,44 @@ do
     check("take-off guard: no landing started", w.fl.phase == "flying", w.fl.phase)
 end
 
+-- 23. Mid-flight course correction. Under rear thrust the real hull rolls
+--     about 5 deg right and the heading walks off at ~1 deg/s; the bank
+--     command (max 6 deg) was no bigger than that push, so the heading
+--     drifted to 45 deg and the A/P fell back to stop-and-turn. The roll the
+--     rear thrust causes is now learned and cancelled ahead of time.
+do
+    local w = World.new({ loop_ticks = 3, sim = { rear_dz = 1.6, rear_dy = -2.5, hull_pitch = 0.6,
+        rear_roll = 3, hull_yaw = 0.5 } }):airborne(200, 0)
+    w.fl.ctl.roll_known, w.fl.ctl.pitch_known = 1, 1
+    w.fl.calib = nil
+    w:startAP({ name = "LONG", x = 0, z = -6000, heading = 0 })
+    local last, turns, t0, mx_roll, mx_herr = "", 0, nil, 0, 0
+    w:run(200, function(w)
+        local ap = w.fl.ap
+        if not ap then return true end
+        if ap.phase ~= last then
+            if ap.phase == "turn" and last == "cruise" then turns = turns + 1 end
+            last = ap.phase
+        end
+        if ap.phase == "cruise" and ap.dist > 300 then
+            t0 = t0 or w.t
+            if w.t - t0 > 40 then
+                mx_roll = math.max(mx_roll, math.abs(w.fl.est.s.roll))
+                mx_herr = math.max(mx_herr, math.abs(ap.herr or 0))
+            end
+        end
+        return ap.phase == "stop"
+    end)
+    local rk = w.fl.ctl.rear_rk
+    print(string.format("cruise course: max roll %.1f, max heading error %.1f after 40 s, rear roll ff %.2f, fallback turns %d",
+        mx_roll, mx_herr, rk, turns))
+    check("cruise course: learned the roll the rear thrust causes", rk < -0.05, f(rk))
+    check("cruise course: roll held near level (< 3 deg)", mx_roll < 3, f(mx_roll))
+    check("cruise course: heading held (< 12 deg)", mx_herr < 12, f(mx_herr))
+    check("cruise course: no stop-and-turn fallback", turns == 0, turns)
+    w.fl.ctl:clearTrims()
+    check("cruise course: reset clears it", w.fl.ctl.rear_rk == 0)
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

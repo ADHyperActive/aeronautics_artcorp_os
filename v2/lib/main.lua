@@ -49,7 +49,7 @@ end
 -- ------------------------------------------------------------ learned values
 
 local LEARN_PATH = ROOT .. "/data/learned.lua"
-local LEARN_KEYS = { "hover", "pi_", "ri", "yi", "rear_pk", "rear_yk", "yaw_brake",
+local LEARN_KEYS = { "hover", "pi_", "ri", "yi", "rear_pk", "rear_rk", "rear_yk", "yaw_brake",
     "roll_sign", "pitch_sign", "roll_known", "pitch_known", "calibrated" }
 
 -- Bumped when what the stabiliser learns changes meaning. Values saved by

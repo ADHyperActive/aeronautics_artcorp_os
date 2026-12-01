@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.44", "STAY ON COURSE", "cruise learns the roll the rear thrust causes, so banking can steer back mid-flight" },
     { "2.43", "NO AUTO-LAND", "TAKE OFF button cannot turn into AUTO-LAND for 5 s; a held tap counts once" },
     { "2.42", "CAL LIMIT", "calibration always finishes (120 s limit); its % counts toward that, no more stuck at 99%" },
     { "2.41", "AUTO START", "a remote DISPATCH starts the engines itself, then takes off and flies" },

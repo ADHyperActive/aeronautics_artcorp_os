@@ -41,6 +41,7 @@ function Ctl:reset()
     self.yi = self.yi or 0
     -- learned per-rear-level feedforwards (pitch units, yaw duty)
     self.rear_pk = self.rear_pk or 0
+    self.rear_rk = self.rear_rk or 0
     -- which way a correction actually moves the hull: +1 as designed, -1 if
     -- the ship is wired/oriented the other way. Measured at take-off (see
     -- Flight:calibStep) and kept with the learned values.
@@ -58,7 +59,7 @@ end
 -- needed again (the measured air is kept: it belongs to the world).
 function Ctl:clearTrims()
     self.pi_, self.ri, self.yi = 0, 0, 0
-    self.rear_pk, self.rear_yk, self.yaw_brake = 0, 0, nil
+    self.rear_pk, self.rear_rk, self.rear_yk, self.yaw_brake = 0, 0, 0, nil
     self.calibrated = 0
 end
 
@@ -184,6 +185,10 @@ function Ctl:attitude(s, dt, pitch_sp, roll_sp)
     local rl = (self.rear_level or 0) / 15
     if math.abs(rl) > 0.1 then
         self.rear_pk = U.clamp(self.rear_pk + a.ki * 4 * ep * rl * dt, -a.max_corr, a.max_corr)
+        -- Rear thrust rolls the hull too (about 5 deg right at cruise speed
+        -- on the real ship, steady, and it slowly walks the heading off):
+        -- learned the same way, so the bank command is not spent fighting it
+        self.rear_rk = U.clamp(self.rear_rk + (a.rear_roll_ki or 0.008) * er * rl * dt, -a.max_corr, a.max_corr)
     end
     -- separate roll gains: a long, narrow hull is far harder to pitch than
     -- to roll, and pitch-level damping makes the light roll axis oscillate
@@ -191,9 +196,9 @@ function Ctl:attitude(s, dt, pitch_sp, roll_sp)
     local pP, pD = a.kp * deadband(ep, a.deadband), -a.kd * s.pitch_rate
     local rP, rD = (rk.kp or a.kp) * deadband(er, rk.deadband or a.deadband), -(rk.kd or a.kd) * s.roll_rate
     local dp = pP + pD + self.pi_ + self.rear_pk * rl
-    local dr = rP + rD + self.ri
+    local dr = rP + rD + self.ri + self.rear_rk * rl
     -- debug (black box): each term's share, prop units, before clamp/scale
-    self.dbg_att = { pP = pP, pD = pD, pI = self.pi_ + self.rear_pk * rl, rP = rP, rD = rD, rI = self.ri, scale = scale }
+    self.dbg_att = { pP = pP, pD = pD, pI = self.pi_ + self.rear_pk * rl, rP = rP, rD = rD, rI = self.ri + self.rear_rk * rl, scale = scale }
     -- integrate only while the output is not pinned (anti-windup)
     if math.abs(dp) < a.max_corr then
         self.pi_ = U.clamp(self.pi_ + a.ki * self:trimRate() * ep * dt, -a.int_limit, a.int_limit)

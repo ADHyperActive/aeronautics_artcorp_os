@@ -177,11 +177,14 @@ return {
     -- Calibration after RESET LEARNED VALUES: hover hands-off; the trims
     -- learn at their normal rate, then freeze once none moved more than
     -- trim_tol for `window` s (after at least min_time s) with the hull level.
+    -- A ship that never gets that steady is frozen anyway at max_time, on
+    -- the trims' average over the last window.
     -- boost > 1 learns faster but overshoots: in the sim boost 4 took 135 s
     -- and slid the hull 34 m, boost 1 settled in 40 s with 16 m.
     calibration = {
         boost = 1,
         min_time = 40,       -- s
+        max_time = 120,      -- s: always finishes by then
         window = 20,         -- s
         trim_tol = 0.04,     -- prop units (pitch/roll), duty (yaw)
         level_tol = 1.5,     -- deg mean |pitch| / |roll| over the window

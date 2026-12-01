@@ -313,6 +313,27 @@ do
     w2.sim:press("Q", false)
     w2:run(3)
     check("calibration: resumes hands-off", w2.fl.ctl.calibrating == true)
+
+    -- a ship that never passes the steadiness check (v2.41 sat at 99%
+    -- forever): the time limit freezes the trims anyway, and the progress
+    -- keeps moving until then
+    local w3 = World.new({ loop_ticks = 3, sim = { hull_pitch = 0.5, hull_roll = -0.3 } }):airborne(150, 0)
+    local k = {}
+    for key, v in pairs(w3.fl.t.calibration) do k[key] = v end
+    k.trim_tol = 0 -- unreachable
+    local saved = w3.fl.t.calibration
+    w3.fl.t.calibration = k
+    w3.fl.ctl:clearTrims()
+    local t3, p50, p100
+    w3:run(200, function(w)
+        if w.fl.cal and not p50 and w.t >= 50 then p50 = w.fl.cal.progress end
+        if w.fl.cal and not p100 and w.t >= 100 then p100 = w.fl.cal.progress end
+        if (w.fl.ctl.calibrated or 0) > 0 and not t3 then t3 = w.t return true end
+    end)
+    w3.fl.t.calibration = saved
+    check("calibration: always finishes by the time limit", t3 and t3 <= k.max_time + 2, t3)
+    check("calibration: progress still moving after min_time", p50 and p100 and p100 > p50 and p100 < 0.99,
+        tostring(p50) .. " " .. tostring(p100))
 end
 
 -- 14. The real ship's control loop runs every ~0.2 s (each Sable call waits

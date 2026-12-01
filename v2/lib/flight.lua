@@ -143,23 +143,39 @@ function Flight:calibrationTick(s, dt, handsOff)
         table.insert(cal.hist, { c.pi_, c.ri, c.yi, math.abs(s.pitch), math.abs(s.roll) })
         if #cal.hist > (k.window or 20) then table.remove(cal.hist, 1) end
     end
-    local need = k.min_time or 40
-    cal.progress = math.min(cal.t / need, 0.99)
+    -- progress counts toward the time limit (it used to be a 40 s clock
+    -- that sat at 99% for as long as the steadiness check below failed,
+    -- forever on a ship that never hangs still enough)
+    local need, cap = k.min_time or 40, k.max_time or 120
+    cal.progress = math.min(cal.t / cap, 0.99)
     if cal.t < need or #cal.hist < (k.window or 20) then return end
     local lo, hi, att = { 9, 9, 9 }, { -9, -9, -9 }, 0
+    local avg = { 0, 0, 0 }
     for _, h in ipairs(cal.hist) do
-        for i = 1, 3 do lo[i], hi[i] = math.min(lo[i], h[i]), math.max(hi[i], h[i]) end
+        for i = 1, 3 do
+            lo[i], hi[i] = math.min(lo[i], h[i]), math.max(hi[i], h[i])
+            avg[i] = avg[i] + h[i] / #cal.hist
+        end
         att = att + math.max(h[4], h[5])
     end
     att = att / #cal.hist
     local tol = k.trim_tol or 0.04
-    if hi[1] - lo[1] < tol and hi[2] - lo[2] < tol and hi[3] - lo[3] < tol and att < (k.level_tol or 1.5) then
-        c.calibrated, c.calibrating = 1, false
-        self.cal = nil
-        self.save_learned = true -- main writes it to disk
-        U.log("calibrated in %.0f s: pitch trim %.3f, roll trim %.3f, yaw trim %.3f (frozen)", cal.t, c.pi_, c.ri, c.yi)
-        self:notify("CALIBRATED")
+    local steady = hi[1] - lo[1] < tol and hi[2] - lo[2] < tol and hi[3] - lo[3] < tol
+        and att < (k.level_tol or 1.5)
+    if not steady and cal.t < cap then return end
+    if not steady then
+        -- time's up: the trims are still wandering (a rocking hull) or the
+        -- hull won't sit level (more off-balance than the trims can hold).
+        -- Their average over the last window is the best estimate there is.
+        c.pi_, c.ri, c.yi = avg[1], avg[2], avg[3]
     end
+    c.calibrated, c.calibrating = 1, false
+    self.cal = nil
+    self.save_learned = true -- main writes it to disk
+    U.log("calibrated in %.0f s%s: pitch trim %.3f, roll trim %.3f, yaw trim %.3f (frozen)", cal.t,
+        steady and "" or string.format(" (time limit; trim spread %.3f/%.3f/%.3f, mean lean %.1f deg)",
+            hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3], att), c.pi_, c.ri, c.yi)
+    self:notify("CALIBRATED")
 end
 
 function Flight:setGear(down)

@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.42", "CAL LIMIT", "calibration always finishes (120 s limit); its % counts toward that, no more stuck at 99%" },
     { "2.41", "AUTO START", "a remote DISPATCH starts the engines itself, then takes off and flies" },
     { "2.40", "FULL SPEED", "A/P cruise speed only drops for the approach: no heading cap, pitch guard only at 20 deg" },
     { "2.39", "PLUG IN", "no in-game setup: v1-style plug-in wizard for peripheral names; disk = world data only; ATLAS splash" },

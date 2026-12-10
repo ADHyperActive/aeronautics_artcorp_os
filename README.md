@@ -14,7 +14,7 @@ A ComputerCraft flight stabilization and control OS for my Create:Aeronautics sh
 On the main computer located inside the ship's brain:
 
 ```
-wget run https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/master/install.lua
+wget run https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/be920ae1165e2d75df8f4d9f8c11b843747c3940/install.lua
 reboot
 ```
 
@@ -28,10 +28,10 @@ airborne restart takes control immediately.
 On the **keyboard computer** (the small one on top of the cockpit screen):
 
 ```
-wget run https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/master/install.lua kbd
+wget run https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/be920ae1165e2d75df8f4d9f8c11b843747c3940/install.lua kbd
 ```
 
-The installer stages every file before swapping it in (a failed download or
+The install URL is pinned to an exact commit (not `master`) on purpose: the branch URL can serve a stale cached installer, which would quietly reinstall an old version. The installer then downloads that pinned release's files. The installer stages every file before swapping it in (a failed download or
 a full disk leaves the existing install untouched), removes program files
 left by earlier releases, and never touches `config/` (ship wiring, saves)
 or `v2/data/` (what the ship has learned, waypoints, logs).

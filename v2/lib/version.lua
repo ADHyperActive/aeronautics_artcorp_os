@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.46", "STEADY", "altitude hold stops bobbing: hover learning rejects ground-rest samples that poisoned the air model (hover had collapsed to 0.66), and poisoned saved values are clamped/rejected on boot" },
     { "2.45", "ON TIME", "control loop back to 20 Hz: pose+velocity fetched together (one server tick, not two) and the tick timer armed before the work; was ~150 ms" },
     { "2.44", "STAY ON COURSE", "cruise learns the roll the rear thrust causes, so banking can steer back mid-flight" },
     { "2.43", "NO AUTO-LAND", "TAKE OFF button cannot turn into AUTO-LAND for 5 s; a held tap counts once" },

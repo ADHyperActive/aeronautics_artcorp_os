@@ -71,6 +71,14 @@ local function loadLearned(ctl)
     for _, k in ipairs(LEARN_KEYS) do
         if type(t[k]) == "number" and (not old or LEARN_KEEP[k]) then ctl[k] = t[k] end
     end
+    -- A poisoned learned hover (v2.45 saved 0.66, from ground-rest samples --
+    -- see Ctl:learnHover) would otherwise survive every restart, and is also
+    -- copied into the air model's baseline at startup. Clamp it into the
+    -- same plausible band the learner itself clamps to.
+    local base = ctl.t and ctl.t.ship and ctl.t.ship.hover_throttle
+    if base and type(ctl.hover) == "number" then
+        ctl.hover = U.clamp(ctl.hover, base * 0.6, base * 1.5)
+    end
 end
 
 -- The air the ship has measured (atmos.lua), its own file: it belongs to

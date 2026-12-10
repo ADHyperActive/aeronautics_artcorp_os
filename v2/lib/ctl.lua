@@ -149,16 +149,30 @@ function Ctl:learnHover(s, dt, lift_used, near_ground)
     if self.steady_t < 3 then return end
     local g = self.t.physics.gravity
     local here = lift_used * s.den * math.abs(s.up_y or 1) / (1 + (s.accel or 0) / g)
+    local base = self.t.ship.hover_throttle
     if self.atmos then
         if near_ground or (s.hspeed or 0) > 12 then return end
+        -- Plausibility gate. A ship RESTING on the ground while the phase
+        -- says "flying" (this ship's proximity sensor reads 0 grounded, so
+        -- near_ground above never fires and touchdown never registers) is
+        -- perfectly steady with the controller asking for low lift -- the
+        -- ground supplies the rest, and every steady guard passes. Recording
+        -- that lift as the hover speed poisoned the air model on v2.45
+        -- (hover collapsed 6.00 -> 0.66). A genuinely airborne steady ship
+        -- cannot hover at a sixth of the model's speed, so reject samples
+        -- far below the model. Trade-off: a world whose true hover is >5x
+        -- away from the model cannot learn via atmos (the model starts at
+        -- the configured base) -- accepted; the clamp on the result below
+        -- has the same spirit as the non-atmos fallback.
+        local expected = self.atmos:hoverAt(s.alt)
+        if here < 1.0 or here < expected / 5 then return end
         self.atmos:observe(s.alt, here, dt)
         if #self.atmos:points() > 0 then
-            self.hover = self.atmos:hoverAt(self.t.physics.press_ref)
+            self.hover = U.clamp(self.atmos:hoverAt(self.t.physics.press_ref), base * 0.6, base * 1.5)
         end
         return
     end
     local meas = here * s.press
-    local base = self.t.ship.hover_throttle
     meas = U.clamp(meas, base * 0.6, base * 1.5)
     self.hover = U.lowpass(self.hover, meas, dt, v.hover_learn_tau)
 end

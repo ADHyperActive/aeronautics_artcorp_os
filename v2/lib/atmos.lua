@@ -149,11 +149,25 @@ end
 function Atmos:fromTable(t)
     if type(t) ~= "table" or t.band ~= BAND or type(t.bands) ~= "table" then return false end
     self.bands = {}
+    -- Drop bands whose learned hover speed is implausible next to this ship's
+    -- configured hover throttle. (Ships updated from v2.45 carry bands at
+    -- ~0.6-1.0 prop units -- learned while resting on the ground with the
+    -- phase stuck at "flying": ground contact held the pose perfectly still
+    -- while the controller asked for low lift, and the learner recorded that
+    -- low lift as the hover speed. exp(ln) must stay within [ref/4, ref*2.5].)
+    local ref = (self.t and self.t.ship and self.t.ship.hover_throttle) or self.base_hover or 6
+    local kept = 0
     for _, b in ipairs(t.bands) do
-        if type(b.i) == "number" and type(b.ln) == "number" and type(b.w) == "number" then
+        if type(b.i) == "number" and type(b.ln) == "number" and type(b.w) == "number"
+            and math.exp(b.ln) >= ref * 0.25 and math.exp(b.ln) <= ref * 2.5 then
             self.bands[b.i] = { ln = b.ln, h = type(b.h) == "number" and b.h or (b.i + 0.5) * BAND, w = b.w }
+            kept = kept + 1
         end
     end
+    -- Nothing believable survived: the caller seeded base_hover from the
+    -- learned (possibly equally poisoned) hover, so reset it to the
+    -- configured throttle rather than keep teaching the model that baseline.
+    if kept == 0 then self.base_hover = ref end
     self.cache = nil
     return true
 end

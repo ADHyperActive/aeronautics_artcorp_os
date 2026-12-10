@@ -198,12 +198,100 @@ HW._rotate = rotate
 -- Returned as world-space unit vectors so nothing downstream depends on any
 -- Euler convention.
 local mass, mass_n = 0, 0
+
+-- Set by fetchParallel when a "timer" event arrives while telemetry is being
+-- fetched: the control loop arms its next timer BEFORE the tick's work (so
+-- the wait overlaps the work), and if that timer fires during the fetch, the
+-- fetch's event loop consumes the event. This flag tells the control loop
+-- its timer already fired and it must not pull for it again (that pull would
+-- hang: the only timer is spent). Cleared by the control loop.
+HW.timer_pending = false
+
+local function canYield()
+    if coroutine.isyieldable then return coroutine.isyieldable() end
+    local co, isMain = coroutine.running()
+    return co ~= nil and not isMain
+end
+
+-- Run fns in parallel coroutines (a trimmed copy of CC's parallel.waitForAll
+-- event loop). Every CC:Sable call is @LuaFunction(mainThread=true): it
+-- suspends the caller and the task runs on the server thread at the NEXT
+-- tick. Pose and velocity fetched sequentially therefore cost two server
+-- ticks (100 ms) of every control tick; issued together, both tasks run at
+-- the start of the same next tick, so the fetch costs one tick, and pose and
+-- velocity are also measured at the same instant instead of a tick apart.
+-- (The redstone relays are NOT like this -- plain @LuaFunction, no yield --
+-- which is why wrapping relay reads/writes in parallel would gain nothing.)
+local function fetchParallel(fns)
+    local cos, filters, alive = {}, {}, #fns
+    for i, fn in ipairs(fns) do cos[i] = coroutine.create(fn) end
+    local event = { n = 0 }
+    while alive > 0 do
+        for i = 1, #fns do
+            local co = cos[i]
+            if co and (filters[i] == nil or filters[i] == event[1] or event[1] == "terminate") then
+                local ok, param = coroutine.resume(co, table.unpack(event, 1, event.n))
+                if not ok then error(param, 0) end
+                if coroutine.status(co) == "dead" then
+                    alive, cos[i] = alive - 1, nil
+                else
+                    filters[i] = param
+                end
+            end
+        end
+        if alive > 0 then
+            event = table.pack(os.pullEventRaw())
+            -- only the CONTROL loop's timer (HW.timer_id, set by main.lua when
+            -- it arms it): other loops' timers (screen refresh, ...) also pass
+            -- through here and must not count as the control timer firing
+            if event[1] == "timer" and event[2] == HW.timer_id then HW.timer_pending = true end
+        end
+    end
+end
+
 function HW.ship()
     local s = { ok = false }
-    local ok, err = pcall(function()
+    -- mass is not used for control: read it once in a while only, alongside
+    -- the pose+velocity fetch so even that costs no extra tick
+    mass_n = mass_n - 1
+    local wantMass = mass_n <= 0
+    if wantMass then mass_n = 200 end
+    local pose, vel, perr, verr
+    local poseDur, velDur, massDur = 0, 0, 0
+    local function fetchPose()
         local t0 = now_ms()
-        local pose = sublevel.getLogicalPose()
-        stat("pose_ms", now_ms() - t0)
+        local ok, v = pcall(function() return sublevel.getLogicalPose() end)
+        poseDur = now_ms() - t0
+        if ok then pose = v else perr = v end
+    end
+    local function fetchVel()
+        local t0 = now_ms()
+        local ok, v = pcall(function() return sublevel.getLinearVelocity() end)
+        velDur = now_ms() - t0
+        if ok then vel = v else verr = v end
+    end
+    local fns = { fetchPose, fetchVel }
+    if wantMass then
+        fns[#fns + 1] = function()
+            local t0 = now_ms()
+            local ok, m = pcall(function() return sublevel.getMass() end)
+            massDur = now_ms() - t0
+            if ok then mass = m end
+        end
+    end
+    if canYield() then
+        local ok, err = pcall(fetchParallel, fns)
+        if not ok then s.err = tostring(err) return s end
+    else
+        -- Nothing above us can yield (boot-time call on the root coroutine,
+        -- or a plain test script): fetch sequentially instead.
+        for _, fn in ipairs(fns) do fn() end
+    end
+    stat("pose_ms", poseDur)
+    stat("vel_ms", velDur)
+    if wantMass then stat("mass_ms", massDur) end
+    if perr or verr then s.err = tostring(perr or verr) return s end
+    local ok, err = pcall(function()
         local p = pose.position
         s.x, s.y, s.z = p.x, p.y, p.z
         local qx, qy, qz, qw = quatParts(pose.orientation)
@@ -214,20 +302,7 @@ function HW.ship()
         s.fx, s.fy, s.fz = rotate(qx, qy, qz, qw, 1, 0, 0)
         s.ux, s.uy, s.uz = rotate(qx, qy, qz, qw, 0, 1, 0)
         s.rx, s.ry, s.rz = rotate(qx, qy, qz, qw, 0, 0, 1)
-        t0 = now_ms()
-        local v = sublevel.getLinearVelocity()
-        stat("vel_ms", now_ms() - t0)
-        s.vx, s.vy, s.vz = v.x or 0, v.y or 0, v.z or 0
-        -- mass is not used for control: read it once in a while only (each
-        -- Sable call can cost the loop a game tick)
-        mass_n = mass_n - 1
-        if mass_n <= 0 then
-            mass_n = 200
-            t0 = now_ms()
-            local okm, m = pcall(sublevel.getMass)
-            stat("mass_ms", now_ms() - t0)
-            if okm then mass = m end
-        end
+        s.vx, s.vy, s.vz = vel.x or 0, vel.y or 0, vel.z or 0
         s.mass = mass
         s.ok = true
     end)

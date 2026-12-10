@@ -192,17 +192,25 @@ os.pullEventRaw = function(filter) return coroutine.yield(filter) end
 -- Like CC: telemetry is a main-thread call, so the calling coroutine is
 -- suspended until "task_complete" and drops every other event meanwhile.
 -- (This is what starved the old single-loop design of its screen timer.)
+-- ALL THREE Sable calls the OS makes are mainThread=true in CC:Sable, so
+-- all three mocks suspend the same way. (Completion is instant here -- the
+-- pending queue has no server-tick cost -- so the tests cannot show the
+-- 1-tick-per-call cost itself, only that the concurrent fetch works.)
 local task_n = 0
-local rawPose = sublevel.getLogicalPose
-sublevel.getLogicalPose = function()
-    if coroutine.isyieldable() then
-        task_n = task_n + 1
-        local n = task_n
-        os.queueEvent("task_complete", n)
-        repeat local _, id = coroutine.yield("task_complete") until id == n
+local function mainThreadMock(raw)
+    return function()
+        if coroutine.isyieldable() then
+            task_n = task_n + 1
+            local n = task_n
+            os.queueEvent("task_complete", n)
+            repeat local _, id = coroutine.yield("task_complete") until id == n
+        end
+        return raw()
     end
-    return rawPose()
 end
+sublevel.getLogicalPose = mainThreadMock(sublevel.getLogicalPose)
+sublevel.getLinearVelocity = mainThreadMock(sublevel.getLinearVelocity)
+sublevel.getMass = mainThreadMock(sublevel.getMass)
 -- CC's parallel API: every coroutine gets only the events matching its
 -- filter (or all, with no filter); events arriving for a coroutine that is
 -- waiting on something else are simply not delivered to it.

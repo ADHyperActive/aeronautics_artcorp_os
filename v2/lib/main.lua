@@ -600,7 +600,7 @@ local function timingSummary(tick_ms)
     tm.inp, tm.out = tm.inp + st.in_ms, tm.out + st.out_ms
     if os.clock() - tm.t0 >= 10 then
         local n = tm.n
-        U.log("loop timing (%d ticks): tick every %.0f ms (max %.0f); per tick: %.0f ms working, of which pose %.0f, velocity %.0f, relay reads %.0f, relay writes %.0f",
+        U.log("loop timing (%d ticks): tick every %.0f ms (max %.0f); per tick: %.0f ms working, of which pose and velocity calls %.0f/%.0f (fetched concurrently, so they overlap), relay reads %.0f, relay writes %.0f",
             n, tm.dt / n * 1000, tm.dt_max * 1000, tm.tick / n, tm.pose / n, tm.vel / n, tm.inp / n, tm.out / n)
         app.timing = nil
     end
@@ -882,10 +882,24 @@ function Main.run(opts)
 
     local function controlLoop()
         local timer = os.startTimer(DT)
+        HW.timer_pending = false
+        HW.timer_id = timer
         local last_tick = os.clock()
         while running do
-            local e, id = os.pullEventRaw("timer")
-            if e == "timer" and id == timer then
+            local fired
+            if HW.timer_pending then
+                -- The timer armed before the last tick's work fired DURING
+                -- that work (inside the telemetry fetch, which notes it in
+                -- HW.timer_pending -- see hw.lua fetchParallel). The event
+                -- was already consumed by the fetch's event loop, so pulling
+                -- for it here would wait forever.
+                HW.timer_pending = false
+                fired = true
+            else
+                local e, id = os.pullEventRaw("timer")
+                fired = e == "timer" and id == timer
+            end
+            if fired then
                 local now = os.clock()
                 local period = now - last_tick
                 last_tick = now
@@ -896,6 +910,17 @@ function Main.run(opts)
                 -- v2.20 assumed 0.05 s: turn rates came out ~4x too big and
                 -- every time constant ran ~4x slow.
                 app.dt = U.clamp(period, DT, 0.5)
+                -- Arm the next timer BEFORE the work, so its 50 ms overlaps
+                -- the work instead of adding to it. Arming it afterwards made
+                -- every period = work + 50 ms; with the two Sable telemetry
+                -- calls each costing a server tick that was 50+50+50 = ~150 ms
+                -- ("every 3 ticks"). The fetch is one tick now (hw.lua) and
+                -- that tick is inside this timer's window, so the period is
+                -- ~50 ms. If the work ever yields anywhere else, arm-after
+                -- was the safe shape -- HW.ship's fetch is the only yield in
+                -- a tick, and it records a timer that fires inside it.
+                timer = os.startTimer(DT)
+                HW.timer_id = timer
                 while #actions > 0 do
                     local a = table.remove(actions, 1)
                     local ok2, err2 = xpcall(function() act(a) end, trace)
@@ -911,7 +936,7 @@ function Main.run(opts)
                         U.log("control error: %s", err2)
                     end
                 end
-                timer = os.startTimer(DT) -- always re-armed: an error never stops control
+                -- (timer already armed: an error never stops control)
             end
         end
     end

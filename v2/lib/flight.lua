@@ -826,7 +826,11 @@ function Flight:write(out)
         if self.phase == "parked" or self.phase == "estop" then self.ctl:softReset() end
     end
     for _, p in ipairs(hw.PROPS) do
-        local lvl = self:quantise(p, out[p] or 0)
+        -- RSC-driven props take the fractional demand straight through to
+        -- RPM (256 steps: the 15-level quantise below would throw the
+        -- fractions away again); relay props keep the error diffusion.
+        local lvl = (hw.propDirect and hw.propDirect(p)) and U.clamp(out[p] or 0, 0, 15)
+            or self:quantise(p, out[p] or 0)
         self.levels[p] = lvl -- what the relay really got (black box)
         hw.setProp(p, lvl)
         hw.setTilt(p, out.tilt[p] or 0)

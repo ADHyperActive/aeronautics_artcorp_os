@@ -1,17 +1,22 @@
 -- v2 hardware layer: relays, sensors, and the CC:Sable ship state.
 --
 -- Wire conventions (same physical ship as the original OS):
---   * prop speed + rear level: inverted slow-down links, signal = 15 - thrust
+--   * prop speed: rotational speed controller RPM (setTargetSpeed, positive
+--     = up) when output_map[prop].controller is assigned and wrapped;
+--     otherwise the inverted slow-down relay link, signal = 15 - thrust
+--   * rear level: inverted slow-down link, signal = 15 - thrust
 --   * prop tilt: one face per direction; ANY signal = the full 25 deg tilt,
---     so v2 treats tilt as on/off and writes 15 or 0
+--     so v2 treats tilt as on/off and writes 15 or 0 (stays on the relays)
 --   * rear reverse, gear, starter, clutch: plain on/off
 --   * lift reverse: the computer's own left face (auto-unflip)
--- Every write is cached per pin and skipped when unchanged.
+-- Every write is cached per pin and skipped when unchanged. RSC speed
+-- writes are queued (see setProp) and flushed with the telemetry fetch.
 local U = require("util")
 
 local HW = {}
 
 local cfg, dev, cache = nil, {}, {}
+local pending = {} -- queued rotational-speed-controller writes, by prop
 local PROPS = { "FL", "FR", "RL", "RR" }
 HW.PROPS = PROPS
 
@@ -20,7 +25,7 @@ function HW.init(ship)
 end
 
 function HW.connect()
-    dev, cache = {}, {}
+    dev, cache, pending = {}, {}, {}
     local missing = {}
     for key, name in pairs(cfg.peripherals or {}) do
         -- kbd_computer is a computer ID, not a peripheral name
@@ -77,11 +82,36 @@ local function level(v)
     return U.clamp(math.floor((v or 0) + 0.5), 0, 15)
 end
 
--- thrust 0..15 for a lift prop
+-- thrust 0..15 for a lift prop. With a rotational speed controller
+-- assigned (output_map[prop].controller, wrapped with setTargetSpeed) the
+-- demand converts to RPM at full float precision -- thrust/15*256, no
+-- 15-level quantisation -- and is QUEUED, not called: setTargetSpeed is
+-- @LuaFunction(mainThread=true), so calling it here would suspend this
+-- control tick until the next server tick. Queued writes flush together
+-- with the next telemetry fetch (HW.ship), all landing on the server
+-- thread at the same tick boundary a tick later, so the loop keeps its
+-- 50 ms period at the cost of one tick of actuation latency. Without a
+-- usable controller, the inverted relay slow-down link is used as before.
 function HW.setProp(prop, thrust)
     local m = (cfg.output_map or {})[prop]
     if not m then return end
+    local d = m.controller and dev[m.controller] or nil
+    if d and type(d.setTargetSpeed) == "function" then
+        local rpm = U.clamp(math.floor((thrust or 0) / 15 * 256 + 0.5), 0, 256)
+        if cache["rsc:" .. prop] ~= rpm or pending[prop] then
+            pending[prop] = { dev = d, rpm = rpm }
+        end
+        return
+    end
     write(m.relay, m.speed, 15 - level(thrust))
+end
+
+-- Does this prop's speed go straight to a rotational speed controller
+-- (fractional demand, no quantise) rather than the relay speed face?
+function HW.propDirect(prop)
+    local m = (cfg.output_map or {})[prop]
+    local d = m and m.controller and dev[m.controller] or nil
+    return d ~= nil and type(d.setTargetSpeed) == "function"
 end
 
 -- tilt -1 (back) / 0 / +1 (forward)
@@ -140,6 +170,7 @@ function HW.cutAll()
     HW.setRear(0, false)
     HW.setLiftReverse(false)
     HW.setStarter(false)
+    HW.flushProps() -- RSC speeds to 0 now (defined below; queued by setProp)
 end
 
 -- Pilot inputs: { W=0..15, S=..., SPACE=..., ... } from the input relays.
@@ -249,6 +280,46 @@ local function fetchParallel(fns)
     end
 end
 
+-- Snapshot the queued RSC writes as fetch functions. A write clears its
+-- queue entry (and caches the RPM) only on success, so a failed call is
+-- retried next tick. Returns fns, count, and a getter for the slowest
+-- call's duration (the calls run concurrently, so the batch's wall time
+-- is the max, not the sum -- stat that once, not per write).
+local function takeWriteFns()
+    local fns, count, wall = {}, 0, 0
+    for prop, e in pairs(pending) do
+        count = count + 1
+        local ck = "rsc:" .. prop
+        fns[#fns + 1] = function()
+            local t0 = now_ms()
+            local ok = pcall(e.dev.setTargetSpeed, e.rpm)
+            local dur = now_ms() - t0
+            if dur > wall then wall = dur end
+            if ok then
+                cache[ck] = e.rpm
+                if pending[prop] == e then pending[prop] = nil end
+            end
+        end
+    end
+    return fns, count, function() return wall end
+end
+
+-- Flush queued RSC writes on their own (fetchParallel batch, sequential
+-- when the caller cannot yield). HW.ship flushes them as part of its
+-- telemetry batch; this is for paths where no fetch follows (cutAll on
+-- power-off / boot sequence).
+function HW.flushProps()
+    local fns, count, wallOf = takeWriteFns()
+    if count == 0 then return end
+    if canYield() then
+        pcall(fetchParallel, fns)
+    else
+        for _, fn in ipairs(fns) do fn() end
+    end
+    stat("out_ms", wallOf(), nil)
+    HW.stats.out_n = (HW.stats.out_n or 0) + count
+end
+
 function HW.ship()
     local s = { ok = false }
     -- mass is not used for control: read it once in a while only, alongside
@@ -279,9 +350,17 @@ function HW.ship()
             if ok then mass = m end
         end
     end
+    -- RSC writes queued by last tick's setProp ride along in this batch:
+    -- issued now, they execute at the same next-tick boundary as the pose
+    -- and velocity reads, so the whole tick's main-thread work is one tick.
+    local wfns, wcount, wwall = takeWriteFns()
+    for _, fn in ipairs(wfns) do fns[#fns + 1] = fn end
     if canYield() then
         local ok, err = pcall(fetchParallel, fns)
-        if not ok then s.err = tostring(err) return s end
+        if not ok then
+            if wcount > 0 then stat("out_ms", wwall(), nil) HW.stats.out_n = (HW.stats.out_n or 0) + wcount end
+            s.err = tostring(err) return s
+        end
     else
         -- Nothing above us can yield (boot-time call on the root coroutine,
         -- or a plain test script): fetch sequentially instead.
@@ -290,6 +369,7 @@ function HW.ship()
     stat("pose_ms", poseDur)
     stat("vel_ms", velDur)
     if wantMass then stat("mass_ms", massDur) end
+    if wcount > 0 then stat("out_ms", wwall(), nil) HW.stats.out_n = (HW.stats.out_n or 0) + wcount end
     if perr or verr then s.err = tostring(perr or verr) return s end
     local ok, err = pcall(function()
         local p = pose.position

@@ -1,6 +1,6 @@
 return {
     name = "Atlas",
-    version = "1.2", -- bump forces full peripheral re-wizard when assignments are older
+    version = "1.3", -- bump forces full peripheral re-wizard when assignments are older
 
     -- Offset of computer from center of mass (in blocks)
     -- Positive X = right, Positive Y = up, Positive Z = forward
@@ -54,6 +54,14 @@ return {
         output_RL = "relay_5",
         output_RR = "relay_6",
         output_REAR = "relay_7",
+        -- Rotational speed controllers (Create): wired-modem peripherals that
+        -- set lift-prop shaft speed directly in RPM (positive = upward
+        -- thrust). The output_* relays stay: they carry the tilt faces now
+        -- (their speed faces are unused when a controller is assigned).
+        controller_FL = "speed_FL",
+        controller_FR = "speed_FR",
+        controller_RL = "speed_RL",
+        controller_RR = "speed_RR",
         main_monitor = "main_monitor",
     },
 
@@ -105,10 +113,10 @@ return {
 
     output_map = {
         -- Slow-down link: left props use relay left face, right props right face
-        FL   = { relay = "output_FL", tilt_fwd = "front", tilt_bwd = "back", speed = "left" },
-        FR   = { relay = "output_FR", tilt_fwd = "front", tilt_bwd = "back", speed = "right" },
-        RL   = { relay = "output_RL", tilt_fwd = "front", tilt_bwd = "back", speed = "left" },
-        RR   = { relay = "output_RR", tilt_fwd = "front", tilt_bwd = "back", speed = "right" },
+        FL   = { relay = "output_FL", tilt_fwd = "front", tilt_bwd = "back", speed = "left", controller = "controller_FL" },
+        FR   = { relay = "output_FR", tilt_fwd = "front", tilt_bwd = "back", speed = "right", controller = "controller_FR" },
+        RL   = { relay = "output_RL", tilt_fwd = "front", tilt_bwd = "back", speed = "left", controller = "controller_RL" },
+        RR   = { relay = "output_RR", tilt_fwd = "front", tilt_bwd = "back", speed = "right", controller = "controller_RR" },
         REAR = { relay = "output_REAR", fw = "front", bw = "back", rev = "top" },
     },
 

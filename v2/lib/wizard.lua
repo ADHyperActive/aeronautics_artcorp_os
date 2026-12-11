@@ -8,7 +8,8 @@
 --   1. disconnect ALL modems from the computer, press any key
 --   2. the devices still on the network are noted and ignored
 --   3. one role at a time, in a fixed order (input_1, input_2, aux_relay,
---      engine_relay, output_FL/FR/RL/RR, output_REAR, main_monitor, then the
+--      engine_relay, output_FL/FR/RL/RR, output_REAR, controller_FL/FR/RL/RR
+--      (the rotational speed controllers), main_monitor, then the
 --      optional ones the config lists): "plug in this device's modem, then
 --      right-click it"; the first NEW peripheral that attaches is that role
 --   4. a printer for flight reports (S skips: printing finds one by itself)
@@ -42,6 +43,10 @@ local DESC = {
     output_RL = "Rear-left propeller relay",
     output_RR = "Rear-right propeller relay",
     output_REAR = "Rear thruster relay",
+    controller_FL = "Front-left propeller speed controller",
+    controller_FR = "Front-right propeller speed controller",
+    controller_RL = "Rear-left propeller speed controller",
+    controller_RR = "Rear-right propeller speed controller",
     main_monitor = "HUD display monitor",
     printer = "Network printer (flight reports)",
     speaker = "Audio speaker",
@@ -54,6 +59,7 @@ local ORDER = {
     engine_relay = 4,
     output_FL = 5, output_FR = 6, output_RL = 7, output_RR = 8,
     output_REAR = 9,
+    controller_FL = 9.1, controller_FR = 9.2, controller_RL = 9.3, controller_RR = 9.4,
     main_monitor = 10, speaker = 11, printer = 12,
 }
 
@@ -219,6 +225,7 @@ end
 local function expected(key)
     if key == "main_monitor" or key:match("monitor") then return "monitor" end
     if key == "printer" or key == "speaker" then return key end
+    if key:match("^controller_") then return "Create_RotationSpeedController" end
     if key:match("^input_") or key:match("^output_") or key:match("relay") then return "redstone_relay" end
 end
 

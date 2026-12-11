@@ -67,7 +67,7 @@ for cy = 1, math.floor(H / 9) do
         if a then seen[a] = true end
     end
 end
-for _, a in ipairs({ "ctl:land", "ctl:gear", "ctl:mode", "ctl:estop", "ctl:hold", "ctl:rec", "ctl:print", "ctl:landoff", "ctl:power" }) do
+for _, a in ipairs({ "ctl:land", "ctl:gear", "ctl:mode", "ctl:estop", "ctl:hold", "ctl:rec", "ctl:print", "upd:open", "ctl:power" }) do
     check("ctrl reachable by cell touch: " .. a, seen[a])
 end
 
@@ -252,6 +252,25 @@ do
     check("splash: titled ATLAS", atlas and not other, table.concat(texts, " | "))
     check("splash: START still there", ui:touch(W / 2, 128) == "boot")
     ui.screen = nil
+end
+
+-- update popup: stage + progress while an update is fetched in the background
+do
+    local ui = SC.ui
+    local texts = {}
+    local realText = SC.D.text
+    SC.D.text = function(x, y, t, ...) texts[#texts + 1] = tostring(t) return realText(x, y, t, ...) end
+    local ok, err = pcall(ui.render, ui,
+        SC.base(worlds.hover, { update = { stage = "DOWNLOADING INSTALLER", frac = 0.45 } }))
+    SC.D.text = realText
+    local function has(needle)
+        for _, t in ipairs(texts) do if t:find(needle, 1, true) then return true end end
+        return false
+    end
+    check("updpop: renders", ok, err)
+    check("updpop: title, stage and percent",
+        has("UPDATING OS") and has("DOWNLOADING INSTALLER") and has("45%"), table.concat(texts, " | "))
+    ui:invalidate()
 end
 
 -- uncalibrated: the start screen offers START CALIBRATION first (with a

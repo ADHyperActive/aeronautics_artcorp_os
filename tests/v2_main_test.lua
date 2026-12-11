@@ -167,6 +167,13 @@ at(21, function()
         if h.action == "wp:fly" then return touchCell(h.x + 5, h.y + 5) end
     end
 end)
+-- 22 s: CTRL tab -> UPDATE while airborne: refused (land first), no fetch
+at(22, function() return touchCell(Dref.W / 6 * 5.5, Dref.H - 8) end)
+at(23, function()
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == "upd:open" then return touchCell(h.x + 5, h.y + 5) end
+    end
+end)
 -- 25 s: SHIP tab -> TUNE PID -> PITCH KP + (manual tuning applies live and
 -- persists to tune_local.lua; checked after the run below)
 at(25, function() return touchCell(Dref.W / 6 * 3.5, Dref.H - 8) end)
@@ -316,6 +323,9 @@ check("slot remembered", files["v2/data/slot"] == "atlas", files["v2/data/slot"]
 local errs = 0
 for _, l in ipairs(printed) do if l:find("ERROR") or l:find("%[UI%]") then errs = errs + 1 print("  log: " .. l) end end
 check("no runtime errors logged", errs == 0, errs)
+local updRefused = false
+for _, l in ipairs(printed) do if l:find("LAND FIRST: UPDATE", 1, true) then updRefused = true end end
+check("update: refused while airborne", updRefused)
 check("no draw errors", #mon.errors == 0, mon.errors[1])
 check("state: saved as ground after the landed power-off", (files["v2/data/state"] or ""):find("ground") ~= nil, files["v2/data/state"])
 local log = files["v2/data/log.txt"] or ""

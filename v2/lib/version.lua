@@ -6,6 +6,7 @@
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
     { "2.57", "CAL FULL", "calibration is a fullscreen cockpit screen (FLY layout, gauges replaced with calibration state) entered from a START CALIBRATION start screen when uncalibrated, instead of a banner" },
+    { "2.59", "UPDATE", "UPDATE button on CTRL (replaces LAND + OFF): type a commit code on the keyboard computer or press enter for latest; downloads and applies the update on restart, no need to reach the ship computer" },
     { "2.58", "HOVER CALC", "hover feed-forward calculated from ship mass and per-prop thrust per RPM instead of the altitude-targeted sweep (removed); learning still refines it" },
     { "2.56", "CAL VIEW", "monitor shows live calibration(s) - trim and hover sweep stage, measurements, progress bar and ETA - on every tab while they run" },
     { "2.55", "HOVER MAP", "after calibration trim lands, a hover sweep probes RPM 10-256 at the calibration altitude and stores the measured hover speed as a feed-forward point, so the altitude PID only cleans up residuals instead of doing all the work" },

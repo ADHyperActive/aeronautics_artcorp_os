@@ -53,6 +53,9 @@ local leftovers = {
 -- The KEYBOARD computer (on top of the cockpit screen) only needs kbd.lua:
 -- `install kbd` installs just that.
 local kbd_only = ({ ... })[1] == "kbd"
+-- `install auto` (used by the in-OS UPDATE button via boot.lua): no prompt,
+-- the update was already asked for on the cockpit screen
+local auto = ({ ... })[1] == "auto"
 if kbd_only then
     files = { { "kbd.lua", "kbd.lua" } }
     leftovers = {}
@@ -90,11 +93,13 @@ print("")
 print("Files will be downloaded from:")
 print("  ref " .. REF:sub(1, 12))
 print("")
-write("Continue? [Y/n] ")
-local answer = (read() or ""):gsub("%s", "")
-if answer ~= "" and answer:lower() ~= "y" then
-    print("Installation cancelled.")
-    return
+if not auto then
+    write("Continue? [Y/n] ")
+    local answer = (read() or ""):gsub("%s", "")
+    if answer ~= "" and answer:lower() ~= "y" then
+        print("Installation cancelled.")
+        return
+    end
 end
 print("")
 

@@ -44,6 +44,24 @@ end
 local runs = 0
 local last_err = nil
 while true do
+    -- an update staged by the OS UPDATE button: apply it now (auto mode =
+    -- no prompt on this unreachable terminal), then start the new OS below
+    if fs and fs.exists("v2/data/update_pending") then
+        local ref = ""
+        local f = fs.open("v2/data/update_pending", "r")
+        if f then ref = f.readAll() or "" f.close() end
+        fs.delete("v2/data/update_pending")
+        print("Applying downloaded update (" .. ref:sub(1, 12) .. ")...")
+        showOnMonitor({ "ARTCORP FLIGHT OS - APPLYING UPDATE", "DO NOT POWER OFF" })
+        local okUp, errUp = pcall(shell.run, "v2/data/update_install.lua", "auto")
+        if not okUp then
+            printError("update failed: " .. tostring(errUp))
+            showOnMonitor({ "UPDATE FAILED - RUNNING OLD OS", tostring(errUp) })
+        end
+        pcall(fs.delete, "v2/data/update_install.lua")
+        -- the installer may have replaced startup (this file); the running
+        -- copy continues in memory and starts the new OS below
+    end
     runs = runs + 1
     -- reload the OS fresh on every start (only its own modules)
     for _, m in ipairs({ "main", "util", "config", "hw", "est", "atmos", "ctl", "flight", "ap", "shipdisk", "remote", "wizard",

@@ -211,6 +211,69 @@ local function offRequest()
     say("LANDING, THEN OFF (PRESS AGAIN = OFF NOW)", D.C.warn)
 end
 
+-- Software update, run in the EVENT loop (never the control loop: its timer
+-- must not be eaten by http waits). Resolves the target commit (blank =
+-- latest master), downloads install.lua at that commit to
+-- v2/data/update_install.lua, drops the update_pending flag, and reboots:
+-- boot.lua sees the flag and runs the installer in auto mode before the OS,
+-- so the pilot never has to reach the ship computer to apply an update.
+local UPDATE_REPO = "ADHyperActive/aeronautics_artcorp_os"
+local function doUpdate(code)
+    if app.updating then return end
+    app.updating = true
+    app.update_stage, app.update_frac = "RESOLVING COMMIT", 0.15
+    local function fail(why)
+        app.updating = false
+        app.update_stage, app.update_frac = nil, nil
+        pcall(fs.delete, "v2/data/update_install.lua")
+        pcall(fs.delete, "v2/data/update_pending")
+        say("UPDATE FAILED: " .. tostring(why), D.C.bad)
+        U.log("update failed: %s", tostring(why))
+    end
+    local http = rawget(_G, "http")
+    if type(http) ~= "table" or type(http.get) ~= "function" then
+        return fail("HTTP API not available (enable http in CC config)")
+    end
+    code = tostring(code or ""):gsub("%s", ""):lower()
+    if code ~= "" and (not code:match("^%x+$") or #code < 4) then
+        return fail("bad commit code '" .. code .. "'")
+    end
+    say("UPDATE: FETCHING " .. (code ~= "" and code or "LATEST") .. "...", D.C.accent)
+    local function get(url, headers)
+        local resp, err, failResp = http.get(url, headers)
+        if failResp then pcall(failResp.close) end
+        if not resp then return nil, err end
+        local body = resp.readAll()
+        pcall(resp.close)
+        return body
+    end
+    -- resolve via the API: raw branch URLs can serve a stale cached tree
+    local body, err = get("https://api.github.com/repos/" .. UPDATE_REPO
+        .. "/commits/" .. (code ~= "" and code or "master"),
+        { ["User-Agent"] = "ArtCorpOS", Accept = "application/vnd.github+json" })
+    if not body then return fail("resolve: " .. tostring(err)) end
+    local sha = body:match('"sha"%s*:%s*"(%x+)"')
+    if not sha then return fail("could not resolve commit") end
+    app.update_stage, app.update_frac = "DOWNLOADING INSTALLER", 0.45
+    local inst, err2 = get("https://raw.githubusercontent.com/" .. UPDATE_REPO .. "/" .. sha .. "/install.lua")
+    if not inst then return fail("installer download: " .. tostring(err2)) end
+    if not inst:find('local REF = "', 1, true) or not load(inst, "=update_install", "t", {}) then
+        return fail("installer download corrupt")
+    end
+    app.update_stage, app.update_frac = "WRITING FILES", 0.8
+    if not fs.exists("v2/data") then fs.makeDir("v2/data") end
+    local f = fs.open("v2/data/update_install.lua", "w")
+    if not f then return fail("cannot write installer") end
+    f.write(inst) f.close()
+    local g = fs.open("v2/data/update_pending", "w")
+    if g then g.write(sha) g.close() end
+    pcall(saveLearned, app.fl.ctl)
+    app.update_stage, app.update_frac = "RESTARTING", 1
+    U.log("update: installer at %s staged, restarting to apply", sha:sub(1, 12))
+    say("UPDATE READY (" .. sha:sub(1, 8) .. ") - RESTARTING", D.C.good)
+    app.reboot_at = os.clock() + 2 -- let the screen show it, then restart into boot.lua
+end
+
 -- ------------------------------------------------------------ tour
 -- The feature walkthrough (ui.lua UI.TOUR): shown once, the first time the
 -- normal screen comes up on the ground, then remembered in TOUR_PATH. The
@@ -489,7 +552,7 @@ local function tuneReset()
 end
 
 -- Pilot controls that would end, replace or land an ArtCorp summon.
-local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ctl:land"] = true, ["ctl:landoff"] = true,
+local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ctl:land"] = true, ["upd:open"] = true,
     ["ctl:estop"] = true, ["ctl:power"] = true, ["wp:fly"] = true }
 
 local function act(a)
@@ -597,7 +660,27 @@ local function act(a)
         local ok, why = Rec.print(app.cfg.name)
         return say(ok and "PRINTED" or ("PRINT: " .. tostring(why)), ok and D.C.good or D.C.warn)
     end
-    if a == "ctl:landoff" then return offRequest() end
+    if a == "upd:open" then
+        if fl.phase ~= "parked" then return say("LAND FIRST: UPDATE RESTARTS THE OS", D.C.bad) end
+        if app.updating or app.update_stage then return say("UPDATE ALREADY RUNNING", D.C.warn) end
+        if Link.pending then return say("KEYBOARD BUSY", D.C.warn) end
+        app.update_code = ""
+        if Link.online() then
+            app.update_stage, app.update_frac = "WAITING FOR COMMIT CODE", 0
+            local ok, why = Link.ask({ { "COMMIT", "text" } }, function(v, err)
+                if not v then
+                    app.update_stage, app.update_frac = nil, nil
+                    return say("KEYBOARD: " .. tostring(err), D.C.warn)
+                end
+                app.update_code = v[1] or ""
+                os.queueEvent("art_update")
+            end)
+            if ok then return say("TYPE COMMIT ON KEYBOARD (ENTER = LATEST)") end
+            say("KEYBOARD: " .. tostring(why) .. " - USING LATEST", D.C.warn)
+        end
+        os.queueEvent("art_update") -- the fetch itself runs in the event loop
+        return
+    end
     if a == "ctl:power" then
         if fl.phase ~= "parked" and fl.phase ~= "estop" then
             if not confirmed("ctl:power") then return say("AIRBORNE: TAP AGAIN TO CUT POWER", D.C.bad) end
@@ -804,6 +887,7 @@ local function model()
         loop = app.loop, disk = app.disk, missing = app.missing,
         confirm = app.confirm, clutch = app.power == "on" and HW.feature("clutch"),
         last_ap = app.last_ap, tuned = tunedList(),
+        update = app.update_stage and { stage = app.update_stage, frac = app.update_frac or 0 } or nil,
     }
 end
 
@@ -1288,6 +1372,8 @@ function Main.run(opts)
                     local mon2 = findMonitor()
                     if mon2 and initScreen(mon2) then app.ui:invalidate() end
                 end
+            elseif e == "art_update" then
+                doUpdate(app.update_code)
             elseif e == "key" then
                 local k = keys.getName(ev[2]) or ""
                 if k == "up" then app.ui:cycleTab(-1) elseif k == "down" then app.ui:cycleTab(1) end

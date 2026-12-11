@@ -811,7 +811,7 @@ function UI:ctrl(m, static)
         { "ctl:hold", "AUTO BRAKE", fl.t.hover.brake and "CANCEL DRIFT: ON" or "CANCEL DRIFT: OFF", fl.t.hover.brake and "active" or "normal" },
         { "ctl:rec", m.rec and ("REC " .. fmtTime(m.rec_t)) or "RECORD", m.rec and "TAP TO STOP" or "LOG THE FLIGHT", m.rec and "warn" or "normal" },
         { "ctl:print", "PRINT LOG", m.rec_n and (m.rec_n .. " SAMPLES") or "NEEDS A RECORDING", (m.rec_n or 0) > 1 and "normal" or "off" },
-        { "ctl:landoff", "LAND + OFF", "THEN SHUT DOWN", (fl.phase == "flying" or landing) and "normal" or "off" },
+        { "upd:open", "UPDATE", "ENTER = LATEST", fl.phase == "parked" and "normal" or "off" },
         { "ctl:power", m.confirm == "ctl:power" and "TAP AGAIN" or "POWER OFF", (fl.phase == "parked" or fl.phase == "estop") and "CLUTCH OFF" or "SHIP WILL FALL!", m.confirm == "ctl:power" and "danger" or "normal" },
     }
     for i, it in ipairs(items) do
@@ -1197,6 +1197,27 @@ function UI:calScreen(m, static)
     end)
 end
 
+-- Update progress popup: shown while an update is being fetched/applied in
+-- the background (see main.lua doUpdate). Stage + fraction come from the
+-- model; signatures are quantised so a quiet popup costs one redraw per stage.
+function UI:updatePopup(m)
+    local upd = m.update
+    if not upd then return end
+    local W, H = D.W, D.H
+    local frac = U.clamp(upd.frac or 0, 0, 1)
+    local sig = tostring(upd.stage) .. "|" .. math.floor(frac * 40)
+    self:part("updpop", sig, function()
+        local pw, ph = 230, 64
+        local px, py = math.floor(W / 2 - pw / 2), math.floor(H / 2 - ph / 2)
+        D.rect(px, py, pw, ph, C.panel2)
+        D.frame(px, py, pw, ph, C.accent)
+        D.text(px + 10, py + 6, "UPDATING OS", C.accent, C.panel2)
+        D.text(px + 10, py + 20, tostring(upd.stage or ""), C.text, C.panel2)
+        bar(px + 10, py + 36, pw - 20, 10, frac, C.accent)
+        D.text(px + pw - 10, py + 49, string.format("%d%%", math.floor(frac * 100 + 0.5)), C.text, C.panel2, 1, "r")
+    end)
+end
+
 function UI:render(m)
     if not D.ok then return end
     D.begin()
@@ -1225,6 +1246,7 @@ function UI:render(m)
     self:tabBar(m)
     local fn = self[self.tab]
     if calActive then self:calScreen(m, full) elseif fn then fn(self, m, full) end
+    self:updatePopup(m)
     D.finish()
 end
 

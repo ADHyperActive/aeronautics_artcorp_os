@@ -5,10 +5,11 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
-    { "2.57", "CAL FULL", "calibration is a fullscreen cockpit screen (FLY layout, gauges replaced with calibration state) entered from a START CALIBRATION start screen when uncalibrated, instead of a banner" },
+    { "2.61", "VERSION FIX", "version history reordered newest-first (2.57 had ended up on top, so ships running 2.58-2.60 displayed 2.57)" },
     { "2.60", "CAL SCREEN", "calibration screen is its own layout instead of a FLY copy: big progress bar and calibration data in the main area, thrust bars kept at the bottom, tab bar removed while calibrating" },
     { "2.59", "UPDATE", "UPDATE button on CTRL (replaces LAND + OFF): type a commit code on the keyboard computer or press enter for latest; downloads and applies the update on restart, no need to reach the ship computer" },
     { "2.58", "HOVER CALC", "hover feed-forward calculated from ship mass and per-prop thrust per RPM instead of the altitude-targeted sweep (removed); learning still refines it" },
+    { "2.57", "CAL FULL", "calibration is a fullscreen cockpit screen (FLY layout, gauges replaced with calibration state) entered from a START CALIBRATION start screen when uncalibrated, instead of a banner" },
     { "2.56", "CAL VIEW", "monitor shows live calibration(s) - trim and hover sweep stage, measurements, progress bar and ETA - on every tab while they run" },
     { "2.55", "HOVER MAP", "after calibration trim lands, a hover sweep probes RPM 10-256 at the calibration altitude and stores the measured hover speed as a feed-forward point, so the altitude PID only cleans up residuals instead of doing all the work" },
     { "2.54", "REVERSE RPM", "unflip reverse on speed-controller props is a negative RPM demand instead of driving the lift-reverse link (link kept only for relay-driven props)" },

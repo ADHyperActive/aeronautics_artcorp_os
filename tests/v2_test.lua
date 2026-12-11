@@ -60,6 +60,7 @@ end
 -- 3. Takeoff from the ground and hover
 do
     local w = World.new()
+    w.fl.ctl.calibrated = 1 -- trim calibration already done: hands-off here must not complete it mid-scenario (that now lands + sweeps, see scenario 13)
     check("boot on the ground = parked", w.fl.phase == "parked", w.fl.phase)
     w:tap("SPACE")
     local maxatt = 0
@@ -81,7 +82,9 @@ do
     local w = World.new({ sim = { hull_pitch = 0.5, hull_roll = -0.3, hull_yaw = 0.2 } }):airborne(150, 90)
     w.sim.vel.x, w.sim.vel.z = 2, 1.5
     local sum, n, mx = 0, 0, 0
-    w:run(60, function(w)
+    -- 38 s: trim calibration (min_time 40 s) cannot complete in this window --
+    -- completion now lands the ship and runs the hover sweep (scenario 13)
+    w:run(38, function(w)
         if w.t > 25 then
             local t = w:truth()
             local a = math.max(math.abs(t.pitch), math.abs(t.roll))
@@ -426,6 +429,7 @@ do
     -- climb 60 m on a fixed prop speed: no bounce, props steady once there
     local w2 = World.new({ loop_ticks = 3 }):airborne(120, 0)
     w2.fl.ctl.roll_known, w2.fl.ctl.pitch_known = 1, 1
+    w2.fl.ctl.calibrated = 1 -- as above: calibration completion (and its sweep) is scenario 13, not this hold-lane test
     w2.fl.calib = nil
     local peak, lmin, lmax = 0, 99, 0
     w2:run(120, function(w)

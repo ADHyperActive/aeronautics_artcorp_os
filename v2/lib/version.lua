@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.55", "HOVER MAP", "after calibration trim lands, a hover sweep probes RPM 10-256 at the calibration altitude and stores the measured hover speed as a feed-forward point, so the altitude PID only cleans up residuals instead of doing all the work" },
     { "2.54", "REVERSE RPM", "unflip reverse on speed-controller props is a negative RPM demand instead of driving the lift-reverse link (link kept only for relay-driven props)" },
     { "2.53", "SENSE SIDE", "engine-running sense link is read on the computer's right face (the side opposite the lift-reverse output)" },
     { "2.52", "RPM+SENSE", "throttle values display in RPM; prop bars are green forward / blue reverse / red fault (full commanded, not climbing); boot waits for the engine-running sense link after the starter (skipped if already on)" },

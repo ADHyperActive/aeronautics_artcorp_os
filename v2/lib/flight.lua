@@ -176,6 +176,10 @@ function Flight:calibrationTick(s, dt, handsOff)
     U.log("calibrated in %.0f s%s: pitch trim %.3f, roll trim %.3f, yaw trim %.3f (frozen)", cal.t,
         steady and "" or string.format(" (time limit; trim spread %.3f/%.3f/%.3f, mean lean %.1f deg)",
             hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3], att), c.pi_, c.ri, c.yi)
+    -- then land and run the hover-RPM sweep (see sweepTick): a measured
+    -- feed-forward point beats the static hover speed the PID carries on
+    self.sweep_pending = true
+    self:beginLanding({})
     self:notify("CALIBRATED")
 end
 
@@ -423,7 +427,20 @@ function Flight:update(dt, keys)
             end
         end
     elseif self.phase == "parked" then
-        if self.ap then
+        if self.sweep_pending then
+            -- calibration just finished and landed us: take off again and run
+            -- the hover sweep (see sweepTick) before handing control back
+            self.sweep_pending = false
+            self.ap = nil
+            self:setMode("hover")
+            local alt0 = s.alt + (self.t.vertical.takeoff_climb or 20)
+            local home_rpm = math.floor(U.clamp(self.atmos:hoverAt(alt0), 0, 15) / 15 * 256 + 0.5)
+            self.sweep = { stage = "climb", t = 0, stable = 0, acc = 0, acct = 0,
+                level = 10, alt0 = alt0, home_rpm = home_rpm }
+            self:takeoff()
+            self:notify("HOVER SWEEP: FINDING HOVER RPM")
+            U.log("hover sweep: probing hover RPM at alt %.1f (model home %d RPM)", alt0, home_rpm)
+        elseif self.ap then
             -- autopilot asked for takeoff
         elseif edge(self, "SPACE") then
             self:takeoff()
@@ -444,6 +461,20 @@ function Flight:update(dt, keys)
         end
     end
     if self.phase == "flying" then
+        if self.sweep then
+            local manual = false
+            for _, key in ipairs({ "W", "S", "A", "D", "Q", "E", "SPACE", "CTRL", "SHIFT" }) do
+                if pressed(self, key) then manual = true end
+            end
+            if manual then
+                self.sweep = nil
+                self:notify("HOVER SWEEP ABORTED")
+                U.log("hover sweep: aborted by pilot input")
+            else
+                cmd = self:sweepTick(s, dt)
+                self.hands_off = false
+            end
+        end
         if self.ap then
             local override = edge(self, "SPACE") or edge(self, "CTRL") or edge(self, "W")
                 or edge(self, "S") or edge(self, "Q") or edge(self, "E")
@@ -458,7 +489,7 @@ function Flight:update(dt, keys)
             cmd = self.ap:update(self, s, dt)
             if self.phase ~= "flying" then cmd = nil end
             if self.phase == "landing" then cmd = self:landingCmd(dt) end
-        else
+        elseif not cmd then
             if edge(self, "SHIFT") then
                 local ok, m = self:toggleMode()
                 self:notify(ok and ("MODE " .. m) or m)
@@ -493,6 +524,87 @@ function Flight:update(dt, keys)
     end
 end
 
+-- ------------------------------------------------------------ hover sweep
+-- After the main trim calibration: land, take off to the sweep altitude,
+-- then probe mean prop RPM in 10 RPM steps from 10 upward. Each probe
+-- waits until the height holds within +-2 m for 0.8 s (that level IS the
+-- hover speed here), or times out / drifts 8 m (recorded by its average
+-- vertical acceleration). Between probes the model's hover RPM flies the
+-- ship back to the start altitude, so no probe sinks it far. The
+-- zero-acceleration crossing, interpolated between the bracketing levels,
+-- becomes a measured atmos point: hoverAt() -- the feed-forward the
+-- throttle-hold lane flies on -- is then measured, not guessed, and the
+-- altitude PID only cleans up residuals instead of carrying the ship.
+function Flight:sweepFinish(rpmExact, s)
+    local sw = self.sweep
+    self.sweep = nil
+    local rpm = rpmExact
+    if not rpm then
+        if sw.below and sw.above then
+            local b, a = sw.below, sw.above
+            rpm = b.rpm + (0 - b.acc) * (a.rpm - b.rpm) / (a.acc - b.acc)
+        elseif sw.above then rpm = sw.above.rpm
+        else rpm = 256 end
+    end
+    rpm = U.clamp(rpm, 10, 256)
+    local thr = rpm / 256 * 15
+    if self.atmos.setPoint then self.atmos:setPoint(sw.alt0, thr) end
+    self.save_learned = true
+    U.log("hover sweep: hover %.0f RPM at alt %.1f (%.2f thrust) -- feed-forward point set", rpm, sw.alt0, thr)
+    self:notify(string.format("HOVER SWEEP DONE: %.0f RPM", rpm))
+    self:beginLanding({})
+    return nil
+end
+
+function Flight:sweepTick(s, dt)
+    local sw = self.sweep
+    if s.alt < sw.alt0 - 25 or s.alt > sw.alt0 + 30 or math.abs(s.pitch) > 20 or math.abs(s.roll) > 20 then
+        self.sweep = nil
+        U.log("hover sweep: aborted (alt %.1f vs target %.1f, p %.1f r %.1f)", s.alt, sw.alt0, s.pitch, s.roll)
+        self:notify("HOVER SWEEP ABORTED")
+        self:beginLanding({})
+        return nil
+    end
+    sw.t = sw.t + dt
+    local function stable()
+        return math.abs(s.alt - sw.alt0) <= 2 and math.abs(s.vs or 0) <= 0.8
+    end
+    if sw.stage == "climb" then
+        if stable() then
+            sw.stable = sw.stable + dt
+            if sw.stable >= 0.5 or sw.t > 8 then
+                sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "probe", 0, 0, 0, 0
+            end
+        else
+            sw.stable = 0
+        end
+        return { alt = sw.alt0, heading = s.heading }
+    end
+    if sw.stage == "probe" then
+        if sw.t > 0.6 then -- let the props spool to the probe level first
+            sw.acc = sw.acc + (s.accel or 0) * dt
+            sw.acct = sw.acct + dt
+        end
+        if stable() then sw.stable = sw.stable + dt else sw.stable = 0 end
+        if sw.stable >= 0.8 then return self:sweepFinish(sw.level, s) end
+        if sw.t >= 2.5 or math.abs(s.alt - sw.alt0) > 8 then
+            local avg = sw.acct > 0 and sw.acc / sw.acct or 0
+            if avg < -0.3 and not sw.below then sw.below = { rpm = sw.level, acc = avg } end
+            if avg > 0.3 and not sw.above then sw.above = { rpm = sw.level, acc = avg } end
+            sw.level = sw.level + 10
+            if sw.level > 256 then return self:sweepFinish(nil, s) end
+            sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "recenter", 0, 0, 0, 0
+        end
+        return { alt = s.alt, heading = s.heading, sweep_rpm = sw.level }
+    end
+    -- recenter: model hover RPM until back at the sweep altitude, stable
+    if stable() then sw.stable = sw.stable + dt else sw.stable = 0 end
+    if sw.stable >= 0.8 or sw.t > 5 then
+        sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "probe", 0, 0, 0, 0
+    end
+    return { alt = s.alt, heading = s.heading, sweep_rpm = sw.home_rpm }
+end
+
 -- Run a command through the control laws.
 function Flight:run(cmd, dt)
     local s, ctl, t = self.est.s, self.ctl, self.t
@@ -524,6 +636,12 @@ function Flight:run(cmd, dt)
         lift = ctl:lift(s, dt, vs_sp)
     else
         lift = ctl:holdLift(s, cmd.alt or s.alt)
+    end
+    if cmd.sweep_rpm then
+        -- hover sweep probe: fixed RPM feed-forward, attitude allocates around
+        -- it exactly as it would around a hold-lane lift
+        local cosatt = math.max(math.cos(math.rad(s.pitch)) * math.cos(math.rad(s.roll)), 0.5)
+        lift = U.clamp(cmd.sweep_rpm / 256 * 15, 0, 15) / cosatt
     end
 
     -- signed: reverse thrust tips (and yaws) the hull the other way
@@ -606,7 +724,9 @@ function Flight:run(cmd, dt)
     -- until the air has been measured, the model starts from the hover
     -- speed learned so far
     self.atmos.base_hover = ctl.hover
-    ctl:learnHover(s, dt, self.out.lift_used, (self.prox or 0) > 0)
+    if not cmd.sweep_rpm then -- probes are measurements, not hover samples
+        ctl:learnHover(s, dt, self.out.lift_used, (self.prox or 0) > 0)
+    end
     self:calibrationTick(s, dt, self.phase == "flying" and not self.ap and not cmd.reverse and self.hands_off)
     self.hands_off = false -- set again by the pilot code each hands-off tick
 
@@ -860,6 +980,7 @@ function Flight:boot(where, gear)
     self.prox = self.hw.proximity()
     self.ctl:reset()
     self.ap, self.land, self.unflip = nil, nil, nil
+    self.sweep, self.sweep_pending = nil, nil -- a restart mid-sweep just flies normally
     self.mode = "hover"
     self.rear_target, self.rear = 0, 0
     if where == "air" and s.valid then

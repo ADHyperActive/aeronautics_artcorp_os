@@ -56,6 +56,16 @@ function Atmos:observe(alt, thr, dt)
     self.dirty = true
 end
 
+-- Record a MEASURED hover point directly (the calibration hover sweep):
+-- replaces the band at this altitude with a full-weight point, so
+-- hoverAt() -- the throttle-hold feed-forward -- uses it from now on.
+function Atmos:setPoint(alt, thr)
+    if not (alt and thr) or thr <= 0.2 or thr > 20 then return end
+    self.bands[math.floor(alt / BAND)] = { ln = math.log(thr), h = alt, w = MAX_W }
+    self.cache = nil
+    self.dirty = true
+end
+
 -- Valid bands, low to high: { { h = centre, ln = ..., w = ... }, ... }
 function Atmos:points()
     if self.cache then return self.cache end

@@ -98,9 +98,13 @@ do
         { "ag", "ALT GAIN", 0.8 }, { "rp", "RATE P", 1.2 }, { "ri", "RATE INT", 0.35 } }) do
         tuned[#tuned + 1] = { id = d[1], label = d[2], value = d[3], def = d[3] }
     end
-    SC.ui.tuneView = true
+    SC.ui:setTab("ship") -- a navbar tap exits any tune subpage...
+    SC.ui.tuneView = true -- ...so open the panel after it, like main.lua does
     SC.mon.errors = {}
-    local ok, err = pcall(frame, worlds.parked, "ship", { tuned = tuned })
+    local ok, err = pcall(function()
+        SC.ui:invalidate()
+        SC.ui:render(SC.base(worlds.parked, { tuned = tuned }))
+    end)
     check("tune panel: renders", ok, err)
     check("tune panel: no draw errors", #SC.mon.errors == 0, SC.mon.errors[1])
     local acts = {}
@@ -120,6 +124,36 @@ do
         local h = acts["tune:pk:+"]
         check("tune panel: touch +", SC.ui:touch(h.x + h.w / 2, h.y + h.h / 2) == "tune:pk:+")
     end
+    if acts["tune:open:hv"] then
+        local h = acts["tune:open:hv"]
+        check("tune panel: row tap opens numpad", SC.ui:touch(h.x + 30, h.y + h.h / 2) == "tune:open:hv")
+    end
+    -- the numpad subpage itself: keypad hits, all clear of the tab bar
+    SC.ui.numpadId, SC.ui.numpadText = "hv", "102"
+    SC.ui:invalidate()
+    local ok2, err2 = pcall(function() SC.ui:render(SC.base(worlds.parked, { tuned = tuned })) end)
+    check("numpad: renders", ok2, err2)
+    local pacts = {}
+    for _, h in ipairs(SC.ui.hits) do
+        pacts[h.action] = h
+        if not h.action:match("^tab:") then
+            check("numpad: hit clear of tab bar " .. h.action,
+                h.x >= 0 and h.y >= 0 and h.x + h.w <= W and h.y + h.h <= TAB_Y,
+                string.format("%d,%d %dx%d", h.x, h.y, h.w, h.h))
+        end
+    end
+    check("numpad: keys there", pacts["pad:1"] and pacts["pad:0"] and pacts["pad:5"]
+        and pacts["pad:enter"] and pacts["pad:cancel"] and pacts["pad:bs"] and pacts["pad:clear"])
+    check("numpad: no decimal key for HOVER RPM", pacts["pad:."] == nil)
+    if pacts["pad:5"] then
+        local h = pacts["pad:5"]
+        check("numpad: touch digit", SC.ui:touch(h.x + h.w / 2, h.y + h.h / 2) == "pad:5")
+    end
+    if pacts["pad:enter"] then
+        local h = pacts["pad:enter"]
+        check("numpad: touch ENTER", SC.ui:touch(h.x + h.w / 2, h.y + h.h / 2) == "pad:enter")
+    end
+    SC.ui.numpadId = nil
     SC.ui.tuneView = false
     frame(worlds.parked, "ship")
     local back = {}

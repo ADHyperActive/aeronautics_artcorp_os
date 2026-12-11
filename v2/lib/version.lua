@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.51", "NUMPAD", "tap any gain in the TUNE PID panel to open its numpad page and type the exact value (HOVER takes RPM 0-256); navbar taps exit the page" },
     { "2.50", "HOVER", "the TUNE PID panel can now step the hover thrust itself (the learned hover both altitude lanes fly on), live and saved across restarts" },
     { "2.49", "FULL RPM", "the rear thruster also runs on its rotational speed controller: signed RPM (forward positive, reverse negative), relay faces kept as fallback" },
     { "2.48", "TUNE", "manual PID tuning on the SHIP tab: +/- steps pitch/roll/trim and altitude gains by 15% live, saved across restarts, DEFAULTS restores them" },

@@ -187,6 +187,21 @@ at(30, function()
         if h.action == "tune:default" then return touchCell(h.x + 5, h.y + 5) end
     end
 end)
+-- 31-38 s: numpad entry for HOVER: open it, clear, type 102 (RPM), ENTER,
+-- snapshot tune_local, then DEFAULTS again for a clean slate below
+local function tapAction(action)
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == action then return touchCell(h.x + 5, h.y + 5) end
+    end
+end
+at(31, function() return tapAction("tune:open:hv") end)
+at(32, function() return tapAction("pad:clear") end)
+at(33, function() return tapAction("pad:1") end)
+at(34, function() return tapAction("pad:0") end)
+at(35, function() return tapAction("pad:2") end)
+at(36, function() return tapAction("pad:enter") end)
+at(37, function() states.pad_snapshot = files["v2/data/tune_local.lua"] end)
+at(38, function() return tapAction("tune:default") end)
 at(300, function() return { "terminate" } end)
 
 si = 1
@@ -290,6 +305,9 @@ check("tune: HOVER +15% persisted as manual_hover",
     (states.tune_snapshot or ""):find("manual_hover", 1, true) ~= nil, states.tune_snapshot)
 check("tune: HOVER step logged", (files["v2/data/log.txt"] or ""):find("tune: HOVER = 6.9", 1, true) ~= nil)
 check("tune: DEFAULTS removes tune_local again", files["v2/data/tune_local.lua"] == nil)
+check("numpad: typed 102 RPM persisted as manual_hover",
+    (states.pad_snapshot or ""):find("manual_hover", 1, true) ~= nil, states.pad_snapshot)
+check("numpad: ENTER logged HOVER RPM", (files["v2/data/log.txt"] or ""):find("tune: HOVER = 102 RPM", 1, true) ~= nil)
 check("slot remembered", files["v2/data/slot"] == "atlas", files["v2/data/slot"])
 local errs = 0
 for _, l in ipairs(printed) do if l:find("ERROR") or l:find("%[UI%]") then errs = errs + 1 print("  log: " .. l) end end

@@ -43,6 +43,9 @@ end
 function UI:invalidate() self.full = true end
 
 function UI:setTab(id)
+    -- any navbar tap leaves the tune panel / numpad subpage
+    self.tuneView = false
+    self.numpadId = nil
     if id ~= self.tab then self.tab = id self.full = true end
 end
 
@@ -636,13 +639,26 @@ function UI:ship(m, static)
     column("r", rx, right)
 end
 
+local function fmtGain(v)
+    if not v then return "--" end
+    if math.abs(v) < 0.1 then return string.format("%.3f", v) end
+    return string.format("%.2f", v)
+end
+
 -- Manual PID tuning (SHIP tab, TUNE PID button): one row per gain with
 -- -/+ steppers (15% per tap, main.lua applies + persists to tune_local).
+-- Tapping a row's label/value opens that gain's numpad subpage (below);
+-- any navbar tap exits back to that tab's main page (UI:setTab).
 -- The % at the right is the gain's distance from its tune.lua default.
 function UI:tunePanel(m, static)
     local W = D.W
     local y0 = TOP + 6
     local list = m.tuned
+    if self.numpadId and list then
+        for _, g in ipairs(list) do
+            if g.id == self.numpadId then return self:numpadPage(m, static, g) end
+        end
+    end
     local nrows = list and #list or 9
     local by = y0 + 14 + nrows * 15 + 4
     if static then
@@ -653,6 +669,8 @@ function UI:tunePanel(m, static)
         if list then
             for i, g in ipairs(list) do
                 local y = y0 + 14 + (i - 1) * 15
+                -- registered first, so the -/+ hits below win in their rects
+                self:hit(6, y, 238, 14, "tune:open:" .. g.id)
                 self:hit(102, y + 1, 28, 13, "tune:" .. g.id .. ":-")
                 self:hit(216, y + 1, 28, 13, "tune:" .. g.id .. ":+")
             end
@@ -662,24 +680,64 @@ function UI:tunePanel(m, static)
         D.text(W / 2, y0 + 60, "NO TUNING DATA", C.bad, C.bg, 1, "c")
         return
     end
-    local function fmt(v)
-        if not v then return "--" end
-        if math.abs(v) < 0.1 then return string.format("%.3f", v) end
-        return string.format("%.2f", v)
-    end
     for i, g in ipairs(list) do
         local y = y0 + 14 + (i - 1) * 15
-        self:part("tune" .. i, g.id .. fmt(g.value) .. fmt(g.def), function()
+        -- HOVER shows in RPM (the unit its numpad takes); gains in plain units
+        local vtxt = g.id == "hv"
+            and string.format("%d RPM", math.floor(((g.value or 0) / 15 * 256) + 0.5))
+            or fmtGain(g.value)
+        self:part("tune" .. i, g.id .. vtxt, function()
             D.rect(6, y, W - 12, 14, C.panel)
             D.text(10, y + 4, g.label, C.text, C.panel)
             self:button(102, y + 1, 28, 12, "-", nil, "normal")
             local dv = (g.value and g.def) and (g.value / g.def - 1) * 100 or 0
-            D.text(173, y + 4, fmt(g.value), C.white, C.panel, 1, "c")
+            D.text(173, y + 4, vtxt, C.white, C.panel, 1, "c")
             self:button(216, y + 1, 28, 12, "+", nil, "normal")
             D.text(W - 10, y + 4, string.format("%+.0f%%", dv),
                 math.abs(dv) > 0.5 and C.warn or C.dim, C.panel, 1, "r")
         end)
     end
+end
+
+-- Numpad subpage for one gain (opened by tapping its tune-panel row):
+-- a value box plus a keypad. ENTER applies (main.lua clamps/persists),
+-- ESC backs out without applying, CLR empties the box. HOVER takes RPM
+-- 0-256 (no decimal point); the other gains take a plain decimal.
+function UI:numpadPage(m, static, g)
+    local W = D.W
+    local y0 = TOP + 6
+    local isHv = g.id == "hv"
+    local function key(x, y, w, h, label, action)
+        self:button(x, y, w, h, label, action, action and "normal" or "off")
+    end
+    if static then
+        D.text(6, y0, g.label, C.accent, C.bg)
+        local sub = isHv and ("RANGE 0-256 RPM   DEF " .. math.floor(((g.def or 0) / 15 * 256) + 0.5) .. " RPM")
+            or ("RANGE " .. fmtGain((g.def or 0) * 0.25) .. " - " .. fmtGain((g.def or 0) * 4))
+        D.text(W - 6, y0, sub, C.dim, C.bg, 1, "r")
+        key(278, y0 + 18, 60, 24, "CLR", "pad:clear")
+        local cols = { 30, 102, 174 }
+        local rows = { y0 + 54, y0 + 82, y0 + 110, y0 + 138 }
+        for r = 1, 3 do
+            for c = 1, 3 do
+                local digit = (r - 1) * 3 + c
+                key(cols[c], rows[r], 64, 24, tostring(digit), "pad:" .. digit)
+            end
+        end
+        key(cols[1], rows[4], 64, 24, ".", not isHv and "pad:." or nil)
+        key(cols[2], rows[4], 64, 24, "0", "pad:0")
+        key(cols[3], rows[4], 64, 24, "BS", "pad:bs")
+        key(246, rows[1], 72, 52, "ENTER", "pad:enter")
+        key(246, rows[3], 72, 52, "ESC", "pad:cancel")
+    end
+    local text = self.numpadText or ""
+    self:part("padbox", (self.numpadId or "") .. "|" .. text, function()
+        D.rect(30, y0 + 18, 240, 24, C.panel)
+        D.frame(30, y0 + 18, 240, 24, C.accent)
+        D.text(260, y0 + 23, text ~= "" and text or "0", C.white, C.panel, 2, "r")
+        D.text(30, y0 + 47, isHv and "ENTER RPM, 0 = STOP" or "ENTER VALUE, THEN ENTER KEY",
+            C.dim, C.bg)
+    end)
 end
 
 -- -------------------------------------------------------------- ALERT
@@ -837,6 +895,8 @@ local TOUR = {
 UI.TOUR = TOUR
 
 function UI:tourStart()
+    self.tuneView = false
+    self.numpadId = nil
     self.tour = { i = 1, prev = self.tab, hits = {} }
     self.full = true
 end

@@ -357,6 +357,83 @@ local function tuneStep(id, dir)
     return say(string.format("%s %.3g (DEF %.3g)", d.label, v, def), D.C.accent)
 end
 
+-- ------------------------------------------------------------ numpad entry
+-- Tapping a gain row in the tune panel opens its numpad subpage (one
+-- numpad, reused for every gain; navbar taps exit it via UI:setTab).
+-- HOVER enters RPM directly (0..256, converted to thrust at the ENTER
+-- key); the other gains enter their plain value and clamp to
+-- [default*0.25, default*4], the same band the +/- steppers enforce.
+local function closePad()
+    if app.ui then app.ui.numpadId = nil app.ui.numpadText = nil app.ui:invalidate() end
+end
+
+local function openPad(id)
+    local list = tunedList()
+    if not list then return end
+    for _, g in ipairs(list) do
+        if g.id == id then
+            local text
+            if id == "hv" then
+                text = string.format("%d", U.clamp(math.floor((g.value or 0) / 15 * 256 + 0.5), 0, 256))
+            else
+                text = string.format("%.6g", g.value or 0)
+            end
+            app.ui.numpadId, app.ui.numpadText = id, text
+            app.ui:invalidate()
+            return
+        end
+    end
+end
+
+local function padEnter()
+    local id, text = app.ui.numpadId, app.ui.numpadText or ""
+    local v = tonumber(text)
+    if not id or not v then return say("BAD VALUE", D.C.bad) end
+    if id == "hv" then
+        local rpm = U.clamp(math.floor(v + 0.5), 0, 256)
+        local thrust = rpm / 256 * 15
+        app.fl.ctl.hover = thrust
+        app.fl.atmos.base_hover = thrust
+        saveTunedGains()
+        U.log("tune: HOVER = %d RPM (%.4g thrust, default %.4g)", rpm, thrust, hoverDefault())
+        closePad()
+        return say(string.format("HOVER %d RPM", rpm), D.C.accent)
+    end
+    local d
+    for _, x in ipairs(TUNE_DEFS) do if x.id == id then d = x break end end
+    if not d then return closePad() end
+    local def = gainGet(tuneDefaults(), d)
+    if not def then return closePad() end
+    local cv = U.clamp(v, def * 0.25, def * 4)
+    gainSet(app.cfg.tune, d, cv)
+    saveTunedGains()
+    U.log("tune: %s = %.4g (default %.4g)", d.label, cv, def)
+    closePad()
+    return say(string.format("%s %.3g (DEF %.3g)", d.label, cv, def), D.C.accent)
+end
+
+local function padAction(a)
+    local ui = app.ui
+    if not ui or not ui.numpadId then return end
+    local key = a:sub(5)
+    local text = ui.numpadText or ""
+    if key == "cancel" then return closePad() end
+    if key == "clear" then ui.numpadText = "" ui:invalidate() return end
+    if key == "bs" then ui.numpadText = text:sub(1, -2) ui:invalidate() return end
+    if key == "enter" then return padEnter() end
+    if key == "." then
+        if ui.numpadId ~= "hv" and text ~= "" and not text:find(".", 1, true) and #text < 8 then
+            ui.numpadText = text .. "."
+            ui:invalidate()
+        end
+        return
+    end
+    if key:match("^%d$") then
+        local maxlen = ui.numpadId == "hv" and 3 or 8
+        if #text < maxlen then ui.numpadText = text .. key ui:invalidate() end
+    end
+end
+
 local function tuneReset()
     for _, d in ipairs(TUNE_DEFS) do
         if d.id == "hv" then
@@ -498,9 +575,13 @@ local function act(a)
     end
     if a == "ship:tune" then
         ui.tuneView = not ui.tuneView
+        ui.numpadId = nil
         ui:invalidate()
         return
     end
+    local open_id = a:match("^tune:open:(%w+)$")
+    if open_id then openPad(open_id) return end
+    if a:match("^pad:") then padAction(a) return end
     if a == "tune:default" then return tuneReset() end
     local tune_id, tune_dir = a:match("^tune:(%w+):([+-])$")
     if tune_id then return tuneStep(tune_id, tune_dir == "+" and 1 or -1) end

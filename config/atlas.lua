@@ -32,7 +32,7 @@ return {
         clutch_side = "right",
         start_seconds = 3,
         clutch_delay = 1,   -- after starter stops (only when no sense link)
-        sense_side = "left", -- computer's own left face: on = steam engine running
+        sense_side = "right", -- computer's own right face: on = steam engine running (opposite the lift-reverse output)
         sense_wait = 5,      -- s to spool up after the starter drops, then check
         lift_reverse_side = "left", -- computer face driving the unflip reverse link
         boot_seconds = 5,   -- total loading bar length (floor; sense boot takes longer)

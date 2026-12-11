@@ -135,7 +135,7 @@ function Sim:install(cfg)
     }
     _G.redstone = {
         setOutput = function(side, v) if side == "left" then sim.lift_reverse = v end end,
-        getInput = function(side) return (side == "left" and sim.engine_running) or false end,
+        getInput = function(side) return (side == "right" and sim.engine_running) or false end,
     }
     _G.sublevel = {
         getLogicalPose = function()

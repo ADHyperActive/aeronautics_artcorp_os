@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.53", "SENSE SIDE", "engine-running sense link is read on the computer's right face (the side opposite the lift-reverse output)" },
     { "2.52", "RPM+SENSE", "throttle values display in RPM; prop bars are green forward / blue reverse / red fault (full commanded, not climbing); boot waits for the engine-running sense link after the starter (skipped if already on)" },
     { "2.51", "NUMPAD", "tap any gain in the TUNE PID panel to open its numpad page and type the exact value (HOVER takes RPM 0-256); navbar taps exit the page" },
     { "2.50", "HOVER", "the TUNE PID panel can now step the hover thrust itself (the learned hover both altitude lanes fly on), live and saved across restarts" },

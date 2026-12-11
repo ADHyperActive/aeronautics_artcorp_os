@@ -180,9 +180,12 @@ function HW.setLiftReverse(on)
 end
 
 -- Steam-engine running sense: a redstone input on the computer's own face
--- (ship.engine.sense_side -- "left" on Atlas, wired to a link that is on
--- while the steam engine turns). nil when the ship has no such input, so
--- boot keeps its old fixed timing there; true/false once wired.
+-- (ship.engine.sense_side -- "right" on Atlas, the face opposite the
+-- lift-reverse output, wired to a link that is on while the steam engine
+-- turns). nil when the ship has no such input, so boot keeps its old
+-- fixed timing there; true/false once wired. (CC names sides from the
+-- computer's perspective: the face on YOUR left when facing the screen
+-- is its "right".)
 function HW.engineRunning()
     local side = engine().sense_side
     if not side then return nil end

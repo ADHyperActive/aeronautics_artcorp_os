@@ -107,10 +107,10 @@ local steps = Wiz.steps(ship)
 local order = {}
 for _, st in ipairs(steps) do order[#order + 1] = st.key end
 check("steps: the original order", table.concat(order, " ") ==
-    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR main_monitor",
+    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR controller_REAR main_monitor",
     table.concat(order, " "))
 check("steps: the original descriptions", steps[4].desc == "Engine relay: LEFT=start, RIGHT=clutch; front/back=tab up/down"
-    and steps[14].desc == "HUD display monitor")
+    and steps[15].desc == "HUD display monitor")
 local extra = Wiz.steps({ peripherals = { input_1 = "a", main_monitor = "m" }, optional_peripherals = { "speaker", "input_1" } })
 check("steps: optional ones the config lists come last, once", #extra == 3 and extra[3].key == "speaker" and extra[3].optional)
 
@@ -119,8 +119,8 @@ local need, why = needed()
 check("needed: no assignments file", need and why == "no peripheral assignments yet", why)
 files["config/assignments_atlas.lua"] = "return { config_version = \"1.1\", input_1 = \"x\" }"
 need, why = needed()
-check("needed: another config version", need and why:find("config v1.1 -> v1.3", 1, true) ~= nil, why)
-local partial = { "return { config_version = \"1.3\"," }
+check("needed: another config version", need and why:find("config v1.1 -> v1.4", 1, true) ~= nil, why)
+local partial = { "return { config_version = \"1.4\"," }
 for _, k in ipairs(order) do if k ~= "engine_relay" then partial[#partial + 1] = string.format("[%q] = \"r_%s\",", k, k) end end
 files["config/assignments_atlas.lua"] = table.concat(partial) .. "}"
 need, why = needed()
@@ -144,6 +144,7 @@ local WORLD = {
     output_RL = "redstone_relay_12", output_RR = "redstone_relay_13", output_REAR = "redstone_relay_14",
     controller_FL = "create_rotation_speed_controller_1", controller_FR = "create_rotation_speed_controller_2",
     controller_RL = "create_rotation_speed_controller_3", controller_RR = "create_rotation_speed_controller_4",
+    controller_REAR = "create_rotation_speed_controller_5",
     main_monitor = "monitor_2",
 }
 local shots = {}
@@ -160,6 +161,7 @@ step(function() net[WORLD.input_1] = "redstone_relay" return { "peripheral", WOR
 step(plug(WORLD.aux_relay, "redstone_relay"))
 step(plug(WORLD.engine_relay, "drive"))
 step(function() -- two props at once: the event's one first, the other next step
+    shots.props = T.text()
     net[WORLD.output_FR] = "redstone_relay"
     net[WORLD.output_FL] = "redstone_relay"
     return { "peripheral", WORLD.output_FL }
@@ -171,6 +173,7 @@ step(plug(WORLD.controller_FL, "Create_RotationSpeedController"))
 step(plug(WORLD.controller_FR, "Create_RotationSpeedController"))
 step(plug(WORLD.controller_RL, "Create_RotationSpeedController"))
 step(plug(WORLD.controller_RR, "Create_RotationSpeedController"))
+step(plug(WORLD.controller_REAR, "Create_RotationSpeedController"))
 step(function() shots.monitor = T.text() net[WORLD.main_monitor] = "monitor" return { "peripheral", WORLD.main_monitor } end)
 step(function() shots.printer = T.text() net.printer_0 = "printer" return { "peripheral", "printer_0" } end)
 step(function() shots.done = T.text() return { "timer", timers[#timers].id } end)
@@ -182,7 +185,7 @@ check("intro: disconnect all modems first", shots.intro and shots.intro:find("Di
 check("intro: any key", shots.intro and shots.intro:find("When all modems are removed, press any key.", 1, true) ~= nil)
 check("intro: says why", shots.intro and shots.intro:find("no peripheral assignments yet", 1, true) ~= nil)
 check("intro: names the ship", shots.intro and shots.intro:find("Ship: Atlas", 1, true) ~= nil)
-check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/14] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
+check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/15] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
 check("step 1: plug in, right-click", shots.first and shots.first:find("Plug in this device's modem, then right-click it.", 1, true) ~= nil)
 check("step 1: the drive left on is counted and ignored", shots.first and shots.first:find("1 already on (ignored)", 1, true) ~= nil, shots.first)
 check("step 1: the role list shows what comes", shots.first and shots.first:find("controller_FL", 1, true) ~= nil
@@ -190,8 +193,8 @@ check("step 1: the role list shows what comes", shots.first and shots.first:find
 check("re-clicked old device: ignored, said so", shots.ignored and shots.ignored:find("drive_0 was already there: ignored", 1, true) ~= nil, shots.ignored)
 check("hint after a while", shots.hint and shots.hint:find("No new device yet", 1, true) ~= nil, shots.hint)
 check("modem on the computer: ignored, said so", shots.modem and shots.modem:find("left is a modem on the computer: ignored", 1, true) ~= nil, shots.modem)
-check("step 14: the monitor", shots.monitor and shots.monitor:find("[14/14] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
-check("wrong type: flagged on screen", shots.monitor and shots.monitor:find("drive_1  (drive?)", 1, true) ~= nil, shots.monitor)
+check("step 15: the monitor", shots.monitor and shots.monitor:find("[15/15] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
+check("wrong type: flagged on screen", shots.props and shots.props:find("drive_1  (drive?)", 1, true) ~= nil, shots.props)
 check("printer step: offered", shots.printer and shots.printer:find("Network printer (flight reports)", 1, true) ~= nil
     and shots.printer:find("Press S to skip", 1, true) ~= nil, shots.printer)
 check("done: file named", shots.done and shots.done:find("config/assignments_atlas.lua", 1, true) ~= nil, shots.done)
@@ -204,7 +207,7 @@ end)())
 
 local src = files["config/assignments_atlas.lua"] or ""
 check("file: written", src ~= "")
-check("file: config_version first, original layout", src:match("^return {\n  config_version = \"1.3\",\n") ~= nil, src)
+check("file: config_version first, original layout", src:match("^return {\n  config_version = \"1.4\",\n") ~= nil, src)
 check("file: one line per role", src:find("  [\"input_1\"] = \"redstone_relay_3\",\n", 1, true) ~= nil, src)
 check("file: printer pinned like v1", src:find("[\"printer\"] = \"printer_0\"", 1, true) ~= nil)
 check("file: the old drive and modems not assigned", not src:find("drive_0", 1, true) and not src:find("\"left\"", 1, true)

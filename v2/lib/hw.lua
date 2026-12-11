@@ -4,7 +4,9 @@
 --   * prop speed: rotational speed controller RPM (setTargetSpeed, positive
 --     = up) when output_map[prop].controller is assigned and wrapped;
 --     otherwise the inverted slow-down relay link, signal = 15 - thrust
---   * rear level: inverted slow-down link, signal = 15 - thrust
+--   * rear level: rotational speed controller signed RPM (positive =
+--     forward, negative = reverse) when assigned, else the inverted
+--     slow-down relay link, signal = 15 - thrust
 --   * prop tilt: one face per direction; ANY signal = the full 25 deg tilt,
 --     so v2 treats tilt as on/off and writes 15 or 0 (stays on the relays)
 --   * rear reverse, gear, starter, clutch: plain on/off
@@ -125,6 +127,20 @@ end
 function HW.setRear(lvl, reverse)
     local m = (cfg.output_map or {}).REAR
     if not m then return end
+    -- Rotational speed controller (when assigned): signed RPM -- positive
+    -- is forward thrust, negative is reverse (the relay rev face's job,
+    -- without a direction-change respool on the relay side). Queued and
+    -- batched exactly like the lift props; falls back to the relay faces
+    -- below when there is no usable controller.
+    local d = m.controller and dev[m.controller] or nil
+    if d and type(d.setTargetSpeed) == "function" then
+        local signed = (reverse and HW.feature("rear_reverse") and -1 or 1) * (lvl or 0)
+        local rpm = U.clamp(math.floor(signed / 15 * 256 + 0.5), -256, 256)
+        if cache["rsc:REAR"] ~= rpm or pending.REAR then
+            pending.REAR = { dev = d, rpm = rpm }
+        end
+        return
+    end
     local s = 15 - level(lvl)
     write(m.relay, m.fw, s)
     write(m.relay, m.bw, s)

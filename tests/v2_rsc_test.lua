@@ -64,13 +64,14 @@ local ship = {
     peripherals = {
         output_FL = "relay_3", output_FR = "relay_4", output_RL = "relay_5", output_RR = "relay_6",
         controller_FL = "speed_FL", controller_FR = "speed_FR",
-        controller_RL = "speed_RL", controller_RR = "speed_RR",
+        controller_RL = "speed_RL", controller_RR = "speed_RR", controller_REAR = "speed_REAR",
     },
     output_map = {
         FL = { relay = "output_FL", tilt_fwd = "front", tilt_bwd = "back", speed = "left", controller = "controller_FL" },
         FR = { relay = "output_FR", tilt_fwd = "front", tilt_bwd = "back", speed = "right", controller = "controller_FR" },
         RL = { relay = "output_RL", tilt_fwd = "front", tilt_bwd = "back", speed = "left", controller = "controller_RL" },
         RR = { relay = "output_RR", tilt_fwd = "front", tilt_bwd = "back", speed = "right", controller = "controller_RR" },
+        REAR = { relay = "output_REAR", fw = "front", bw = "back", rev = "top", controller = "controller_REAR" },
     },
 }
 local rsc, relays = {}, {}
@@ -170,11 +171,26 @@ check("rsc: HW.ship flushes the queued write in its telemetry batch",
     s.ok == true and rsc.speed_FL.target == 128 and s.x == 0 and s.y == 100, s.err)
 check("rsc: ship pose+velocity still read alongside the write", s.ok == true)
 
+-- ------------------------------------------------------------ rear thruster on RSC (signed RPM)
+HW.setRear(7, false)
+HW.flushProps()
+check("rear rsc: level 7 forward -> +119 RPM", rsc.speed_REAR.target == 119, rsc.speed_REAR.target)
+HW.setRear(7, true)
+HW.flushProps()
+check("rear rsc: reverse -> -119 RPM", rsc.speed_REAR.target == -119, rsc.speed_REAR.target)
+ship.features = { rear_reverse = false }
+HW.setRear(7, true)
+HW.flushProps()
+check("rear rsc: reverse ignored without the rear_reverse feature -> +119",
+    rsc.speed_REAR.target == 119, rsc.speed_REAR.target)
+ship.features = {}
+
 -- ------------------------------------------------------------ cutAll zeroes RSCs
 HW.cutAll()
 check("rsc: cutAll flushes 0 RPM to every controller",
     rsc.speed_FL.target == 0 and rsc.speed_FR.target == 0
-    and rsc.speed_RL.target == 0 and rsc.speed_RR.target == 0)
+    and rsc.speed_RL.target == 0 and rsc.speed_RR.target == 0
+    and rsc.speed_REAR.target == 0)
 
 -- ------------------------------------------------------------ relay fallback
 local ship2 = {

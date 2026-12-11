@@ -147,7 +147,10 @@ function Sim:install(cfg)
             return { x = h.vx, y = h.vy, z = h.vz }
         end,
         getAngularVelocity = function() return { x = 0, y = 0, z = 0 } end,
-        getMass = function() return 10000 end,
+        -- mass consistent with the plant: p.hover thrust at press_ref is
+        -- p.hover/15*256 RPM x 4 props x 293.6 pN/RPM, divided by g=11 --
+        -- so Ctl:calcHover(mass) recovers p.hover exactly
+        getMass = function() return sim.p.hover / 15 * 256 * 4 * 293.6 / 11 end,
     }
     os.clock = function() return sim.t end
 end

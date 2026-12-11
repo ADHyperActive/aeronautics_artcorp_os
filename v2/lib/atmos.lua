@@ -164,12 +164,14 @@ function Atmos:fromTable(t)
     -- ~0.6-1.0 prop units -- learned while resting on the ground with the
     -- phase stuck at "flying": ground contact held the pose perfectly still
     -- while the controller asked for low lift, and the learner recorded that
-    -- low lift as the hover speed. exp(ln) must stay within [ref/4, ref*2.5].)
+    -- low lift as the hover speed. exp(ln) must stay within [ref/4, 20]:
+    -- the top of that range is observe()'s own cap, since a legitimate
+    -- near-ceiling band can hover right up against the 15-unit cap.)
     local ref = (self.t and self.t.ship and self.t.ship.hover_throttle) or self.base_hover or 6
     local kept = 0
     for _, b in ipairs(t.bands) do
         if type(b.i) == "number" and type(b.ln) == "number" and type(b.w) == "number"
-            and math.exp(b.ln) >= ref * 0.25 and math.exp(b.ln) <= ref * 2.5 then
+            and math.exp(b.ln) >= ref * 0.25 and math.exp(b.ln) <= 20 then
             self.bands[b.i] = { ln = b.ln, h = type(b.h) == "number" and b.h or (b.i + 0.5) * BAND, w = b.w }
             kept = kept + 1
         end

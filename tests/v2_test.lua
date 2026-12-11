@@ -302,6 +302,10 @@ do
     check("calibration: trims frozen afterwards", c.pi_ == pi0 and c.ri == ri0 and c.yi == yi0)
     check("calibration: level after (< 3 deg)", mx < 3, f(mx))
     check("calibration: no take-off direction check", w.fl.calib == nil)
+    -- hover feed-forward calculated from mass x gravity / (props x thrust/RPM):
+    -- 11800.5 x 11 / (4 x 293.6) = 110.5 RPM = 6.47 thrust
+    check("hover calc: from ship mass", math.abs((c:calcHover(11800.5) or 0) - 6.47) < 0.05,
+        tostring(c:calcHover(11800.5)))
 
     -- trims survive an engine start (fl:boot used to zero them)
     w.fl:boot("ground")

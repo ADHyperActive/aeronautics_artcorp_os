@@ -161,6 +161,7 @@ return {
         -- Thrust that cancels m*g at rest (feedforward). Must be accurate or
         -- the integral has to make up the difference (slow drift then overshoot).
         hover_throttle = 6,
+        prop_thrust_rpm = 293.6, -- pN of thrust per RPM per lift prop at reference density (75,172.5 pN at 256 RPM)
         land_descent_rate = 12.0,
         alt_step = 5,
         cruise_rear = 12,

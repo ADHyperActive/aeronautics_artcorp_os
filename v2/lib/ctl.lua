@@ -33,6 +33,22 @@ function Ctl.new(tune)
     return self
 end
 
+-- Hover thrust (0..15 units) calculated from first principles: the ship's
+-- weight (mass x gravity, in the contraption diagram's pN units) divided by
+-- the thrust one RPM of lift-prop speed generates across all lift props.
+-- Per-prop thrust is linear in RPM (75,172.5 pN at 256 RPM ~= 293.6 pN/RPM;
+-- the diagram's 292.2 pN at 1 RPM agrees), so no altitude-targeted sweep is
+-- needed to find hover: this is the feed-forward seed, and learnHover still
+-- refines it (and the air model) in flight. Returns thrust units at
+-- reference density, or nil when the mass is unknown.
+function Ctl:calcHover(mass)
+    local k = self.t.ship.prop_thrust_rpm or 293.6
+    local n = self.nprops or 4
+    if not mass or mass <= 0 or not k or k <= 0 then return nil end
+    local weight = mass * self.t.physics.gravity
+    return U.clamp(weight / (n * k) / 256 * 15, 0, 15)
+end
+
 function Ctl:reset()
     self.vi = 0          -- climb-rate integrator (m/s^2)
     -- trims are LEARNED values: kept across an engine start (they used to be

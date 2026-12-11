@@ -643,7 +643,8 @@ function UI:tunePanel(m, static)
     local W = D.W
     local y0 = TOP + 6
     local list = m.tuned
-    local by = y0 + 16 + 8 * 16 + 4
+    local nrows = list and #list or 9
+    local by = y0 + 14 + nrows * 15 + 4
     if static then
         D.text(6, y0, "MANUAL PID TUNING", C.accent, C.bg)
         D.text(W - 6, y0, "STEP 15%  APPLIES LIVE", C.dim, C.bg, 1, "r")
@@ -651,9 +652,9 @@ function UI:tunePanel(m, static)
         self:button(W - 90, by, 84, 18, "DEFAULTS", "tune:default", "warn")
         if list then
             for i, g in ipairs(list) do
-                local y = y0 + 16 + (i - 1) * 16
-                self:hit(102, y + 1, 28, 14, "tune:" .. g.id .. ":-")
-                self:hit(216, y + 1, 28, 14, "tune:" .. g.id .. ":+")
+                local y = y0 + 14 + (i - 1) * 15
+                self:hit(102, y + 1, 28, 13, "tune:" .. g.id .. ":-")
+                self:hit(216, y + 1, 28, 13, "tune:" .. g.id .. ":+")
             end
         end
     end
@@ -667,14 +668,14 @@ function UI:tunePanel(m, static)
         return string.format("%.2f", v)
     end
     for i, g in ipairs(list) do
-        local y = y0 + 16 + (i - 1) * 16
+        local y = y0 + 14 + (i - 1) * 15
         self:part("tune" .. i, g.id .. fmt(g.value) .. fmt(g.def), function()
-            D.rect(6, y, W - 12, 15, C.panel)
+            D.rect(6, y, W - 12, 14, C.panel)
             D.text(10, y + 4, g.label, C.text, C.panel)
-            self:button(102, y + 1, 28, 14, "-", nil, "normal")
+            self:button(102, y + 1, 28, 12, "-", nil, "normal")
             local dv = (g.value and g.def) and (g.value / g.def - 1) * 100 or 0
             D.text(173, y + 4, fmt(g.value), C.white, C.panel, 1, "c")
-            self:button(216, y + 1, 28, 14, "+", nil, "normal")
+            self:button(216, y + 1, 28, 12, "+", nil, "normal")
             D.text(W - 10, y + 4, string.format("%+.0f%%", dv),
                 math.abs(dv) > 0.5 and C.warn or C.dim, C.panel, 1, "r")
         end)

@@ -253,6 +253,9 @@ end
 -- tune.lua at boot; DEFAULTS puts every tuned gain back and removes it.
 local TUNE_LOCAL = ROOT .. "/data/tune_local.lua"
 local TUNE_DEFS = {
+    -- HOVER is special (see tuneStep): it steps the learned hover thrust
+    -- itself, not a tune.lua number, and persists as manual_hover.
+    { id = "hv", label = "HOVER", sec = "ship", key = "hover_throttle" },
     { id = "pk", label = "PITCH KP", sec = "attitude", key = "kp" },
     { id = "pd", label = "PITCH KD", sec = "attitude", key = "kd" },
     { id = "rk", label = "ROLL KP", sec = "attitude.roll", key = "kp" },
@@ -287,12 +290,22 @@ local function tuneDefaults()
     return app.tune_defaults
 end
 
+local function hoverDefault()
+    local t = app.cfg and app.cfg.tune
+    return t and t.ship and t.ship.hover_throttle or 6
+end
+
 local function tunedList()
     if not (app.cfg and app.cfg.tune) then return nil end
     local defs, out = tuneDefaults(), {}
     for _, d in ipairs(TUNE_DEFS) do
-        out[#out + 1] = { id = d.id, label = d.label,
-            value = gainGet(app.cfg.tune, d), def = gainGet(defs, d) }
+        if d.id == "hv" then
+            out[#out + 1] = { id = d.id, label = d.label,
+                value = app.fl and app.fl.ctl.hover, def = hoverDefault() }
+        else
+            out[#out + 1] = { id = d.id, label = d.label,
+                value = gainGet(app.cfg.tune, d), def = gainGet(defs, d) }
+        end
     end
     return out
 end
@@ -300,9 +313,17 @@ end
 local function saveTunedGains()
     local loc = {}
     for _, d in ipairs(TUNE_DEFS) do
-        local v, dv = gainGet(app.cfg.tune, d), gainGet(tuneDefaults(), d)
-        if v and dv and math.abs(v - dv) > 1e-12 then gainSet(loc, d, v) end
+        if d.id ~= "hv" then
+            local v, dv = gainGet(app.cfg.tune, d), gainGet(tuneDefaults(), d)
+            if v and dv and math.abs(v - dv) > 1e-12 then gainSet(loc, d, v) end
+        end
     end
+    -- Manual hover persists under its own key: tune_local's ship section is
+    -- rebuilt from the ship config limits at boot (Config.build), so a
+    -- tuned hover_throttle there would be overwritten. manual_hover is
+    -- re-applied after the learned values load (see Main.run).
+    local hv, hvDef = app.fl and app.fl.ctl.hover, hoverDefault()
+    if hv and math.abs(hv - hvDef) > 1e-12 then loc.manual_hover = hv end
     if next(loc) == nil then pcall(fs.delete, TUNE_LOCAL)
     else U.saveTable(TUNE_LOCAL, loc) end
 end
@@ -311,6 +332,19 @@ local function tuneStep(id, dir)
     local d
     for _, x in ipairs(TUNE_DEFS) do if x.id == id then d = x break end end
     if not d then return end
+    if d.id == "hv" then
+        -- step the LIVE learned hover (and the air model's baseline with
+        -- it): this is the number holdLift/rate-lane actually fly on
+        local def, cur = hoverDefault(), app.fl.ctl.hover
+        local v = U.clamp(cur * (dir > 0 and 1.15 or 1 / 1.15), def * 0.25, def * 4)
+        if v == cur then return say("HOVER" .. (dir > 0 and " AT MAX" or " AT MIN"), D.C.warn) end
+        app.fl.ctl.hover = v
+        app.fl.atmos.base_hover = v
+        saveTunedGains()
+        U.log("tune: HOVER = %.4g (default %.4g)", v, def)
+        app.ui:invalidate()
+        return say(string.format("HOVER %.3g (DEF %.3g)", v, def), D.C.accent)
+    end
     local tune, def = app.cfg.tune, gainGet(tuneDefaults(), d)
     local cur = gainGet(tune, d)
     if not (cur and def) then return end
@@ -325,8 +359,13 @@ end
 
 local function tuneReset()
     for _, d in ipairs(TUNE_DEFS) do
-        local dv = gainGet(tuneDefaults(), d)
-        if dv then gainSet(app.cfg.tune, d, dv) end
+        if d.id == "hv" then
+            local hvDef = hoverDefault()
+            if app.fl then app.fl.ctl.hover = hvDef app.fl.atmos.base_hover = hvDef end
+        else
+            local dv = gainGet(tuneDefaults(), d)
+            if dv then gainSet(app.cfg.tune, d, dv) end
+        end
     end
     pcall(fs.delete, TUNE_LOCAL)
     U.log("tune: reset to defaults")
@@ -934,6 +973,16 @@ function Main.run(opts)
     loadLearned(app.fl.ctl)
     app.fl.atmos.base_hover = app.fl.ctl.hover
     loadAtmos(app.fl.atmos)
+    -- Manual hover from the TUNE PID panel beats the learned value (it is
+    -- the pilot's explicit override) and re-aims the air model's baseline.
+    local mh = app.cfg.tune.manual_hover
+    if type(mh) == "number" then
+        local hvDef = app.fl.ctl.t.ship.hover_throttle
+        local hv = U.clamp(mh, hvDef * 0.25, hvDef * 4)
+        app.fl.ctl.hover = hv
+        app.fl.atmos.base_hover = hv
+        U.log("tune: manual hover %.4g applied (default %.4g)", hv, hvDef)
+    end
     app.lock = U.loadTable(LOCK_PATH)
     app.fl.lock = app.lock
     if app.lock then

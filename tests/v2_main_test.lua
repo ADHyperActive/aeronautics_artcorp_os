@@ -176,6 +176,17 @@ at(27, function()
         if h.action == "tune:pk:+" then return touchCell(h.x + 5, h.y + 5) end
     end
 end)
+at(28, function()
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == "tune:hv:+" then return touchCell(h.x + 5, h.y + 5) end
+    end
+end)
+at(29, function() states.tune_snapshot = files["v2/data/tune_local.lua"] end)
+at(30, function()
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == "tune:default" then return touchCell(h.x + 5, h.y + 5) end
+    end
+end)
 at(300, function() return { "terminate" } end)
 
 si = 1
@@ -273,8 +284,12 @@ local r = sim:relay(cfg.peripherals[cfg.engine.relay_key])
 check("autopilot hop: powered off (clutch out)", (r.out[cfg.engine.clutch_side] or 0) == 0)
 check("learned values saved", files["v2/data/learned.lua"] ~= nil)
 check("tune: PITCH KP +15% persisted to tune_local.lua",
-    (files["v2/data/tune_local.lua"] or ""):find("[\"kp\"] = 0.057", 1, true) ~= nil, files["v2/data/tune_local.lua"])
+    (states.tune_snapshot or ""):find("[\"kp\"] = 0.057", 1, true) ~= nil, states.tune_snapshot)
 check("tune: step logged", (files["v2/data/log.txt"] or ""):find("tune: PITCH KP", 1, true) ~= nil)
+check("tune: HOVER +15% persisted as manual_hover",
+    (states.tune_snapshot or ""):find("manual_hover", 1, true) ~= nil, states.tune_snapshot)
+check("tune: HOVER step logged", (files["v2/data/log.txt"] or ""):find("tune: HOVER = 6.9", 1, true) ~= nil)
+check("tune: DEFAULTS removes tune_local again", files["v2/data/tune_local.lua"] == nil)
 check("slot remembered", files["v2/data/slot"] == "atlas", files["v2/data/slot"])
 local errs = 0
 for _, l in ipairs(printed) do if l:find("ERROR") or l:find("%[UI%]") then errs = errs + 1 print("  log: " .. l) end end

@@ -93,7 +93,7 @@ end
 -- clear of the tab bar, touches land on the right actions
 do
     local tuned = {}
-    for _, d in ipairs({ { "pk", "PITCH KP", 0.05 }, { "pd", "PITCH KD", 0.30 },
+    for _, d in ipairs({ { "hv", "HOVER", 6 }, { "pk", "PITCH KP", 0.05 }, { "pd", "PITCH KD", 0.30 },
         { "rk", "ROLL KP", 0.03 }, { "rd", "ROLL KD", 0.12 }, { "ki", "TRIM KI", 0.005 },
         { "ag", "ALT GAIN", 0.8 }, { "rp", "RATE P", 1.2 }, { "ri", "RATE INT", 0.35 } }) do
         tuned[#tuned + 1] = { id = d[1], label = d[2], value = d[3], def = d[3] }
@@ -112,7 +112,8 @@ do
                 string.format("%d,%d %dx%d", h.x, h.y, h.w, h.h))
         end
     end
-    check("tune panel: steppers for every gain", acts["tune:pk:+"] and acts["tune:pk:-"]
+    check("tune panel: steppers for every gain", acts["tune:hv:+"] and acts["tune:hv:-"]
+        and acts["tune:pk:+"] and acts["tune:pk:-"]
         and acts["tune:ki:+"] and acts["tune:ri:+"] and acts["tune:ri:-"])
     check("tune panel: BACK and DEFAULTS there", acts["ship:tune"] and acts["tune:default"])
     if acts["tune:pk:+"] then

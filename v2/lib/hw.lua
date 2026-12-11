@@ -84,7 +84,9 @@ local function level(v)
     return U.clamp(math.floor((v or 0) + 0.5), 0, 15)
 end
 
--- thrust 0..15 for a lift prop. With a rotational speed controller
+-- thrust for a lift prop: 0..15 forward, NEGATIVE to reverse (unflip on
+-- an RSC-driven prop is just a negative RPM demand -- no reverse link).
+-- With a rotational speed controller
 -- assigned (output_map[prop].controller, wrapped with setTargetSpeed) the
 -- demand converts to RPM at full float precision -- thrust/15*256, no
 -- 15-level quantisation -- and is QUEUED, not called: setTargetSpeed is
@@ -99,7 +101,7 @@ function HW.setProp(prop, thrust)
     if not m then return end
     local d = m.controller and dev[m.controller] or nil
     if d and type(d.setTargetSpeed) == "function" then
-        local rpm = U.clamp(math.floor((thrust or 0) / 15 * 256 + 0.5), 0, 256)
+        local rpm = U.clamp(math.floor((thrust or 0) / 15 * 256 + 0.5), -256, 256)
         if cache["rsc:" .. prop] ~= rpm or pending[prop] then
             pending[prop] = { dev = d, rpm = rpm }
         end

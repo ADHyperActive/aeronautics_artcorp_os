@@ -825,18 +825,26 @@ function Flight:write(out)
             tilt = { FL = 0, FR = 0, RL = 0, RR = 0 }, rear = 0, rear_rev = false }
         if self.phase == "parked" or self.phase == "estop" then self.ctl:softReset() end
     end
+    local anyRelay = false
     for _, p in ipairs(hw.PROPS) do
         -- RSC-driven props take the fractional demand straight through to
         -- RPM (256 steps: the 15-level quantise below would throw the
         -- fractions away again); relay props keep the error diffusion.
-        local lvl = (hw.propDirect and hw.propDirect(p)) and U.clamp(out[p] or 0, 0, 15)
-            or self:quantise(p, out[p] or 0)
-        self.levels[p] = lvl -- what the relay really got (black box)
+        -- Reverse (unflip) on an RSC prop is a negative RPM demand; only
+        -- relay-driven props still need the lift-reverse link driven.
+        local lvl
+        if hw.propDirect and hw.propDirect(p) then
+            lvl = (out.reverse and -1 or 1) * U.clamp(out[p] or 0, 0, 15)
+        else
+            lvl = self:quantise(p, out[p] or 0)
+            if out.reverse then anyRelay = true end
+        end
+        self.levels[p] = lvl -- what the relay/RSC really got (black box)
         hw.setProp(p, lvl)
         hw.setTilt(p, out.tilt[p] or 0)
     end
     hw.setRear(out.rear or 0, out.rear_rev)
-    hw.setLiftReverse(out.reverse == true)
+    hw.setLiftReverse(out.reverse == true and anyRelay)
     hw.setGear(self.gear_down)
     self.out = out
 end

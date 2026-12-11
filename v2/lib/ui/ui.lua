@@ -137,17 +137,18 @@ end
 -- Throttle values display in RPM (0-256), the rotational speed
 -- controllers' own scale, whatever drives the prop this tick.
 local function rpmOf(v)
-    return math.floor(U.clamp(v or 0, 0, 15) / 15 * 256 + 0.5)
+    return math.floor(U.clamp(v or 0, -15, 15) / 15 * 256 + 0.5)
 end
 UI.rpmOf = rpmOf
 
 -- Prop bar colour: green = forward thrust, blue = reverse (unflip, where
--- the lift-reverse link flips every prop), red = fault: commanded near
--- full yet the ship is not climbing, i.e. the prop is not producing the
--- lift being asked of it.
+-- RSC props run negative RPM and relay props flip via the reverse link),
+-- red = fault: commanded near full yet the ship is not climbing, i.e. the
+-- prop is not producing the lift being asked of it.
 local function propColor(p, o, s, fl)
-    if fl and fl.phase == "unflip" then return C.blue end
     local v = o and o[p] or 0
+    if fl and fl.phase == "unflip" then return C.blue end
+    if v < 0 then return C.blue end -- negative demand: reversing (unflip RSC props)
     if v >= 14 and s and s.valid and fl and fl.phase ~= "parked" and (s.vs or 0) < 0.5 then
         return C.bad
     end

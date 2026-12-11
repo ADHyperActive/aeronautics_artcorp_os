@@ -167,7 +167,8 @@ do
     local C = SC.D.C
     check("rpmOf: 0 / 7.5 / 15 -> 0 / 128 / 256",
         UI.rpmOf(0) == 0 and UI.rpmOf(7.5) == 128 and UI.rpmOf(15) == 256)
-    check("rpmOf: clamped to the 0-256 scale", UI.rpmOf(99) == 256 and UI.rpmOf(-3) == 0)
+    check("rpmOf: clamped to the -256..256 scale", UI.rpmOf(99) == 256 and UI.rpmOf(-99) == -256)
+    check("rpmOf: negative thrust shows negative RPM", UI.rpmOf(-7.5) == -128)
     check("propColor: forward is green",
         UI.propColor("FL", { FL = 6 }, { valid = true, vs = 0 }, { phase = "flying" }) == C.good)
     check("propColor: full but sinking is red fault",
@@ -176,6 +177,8 @@ do
         UI.propColor("FL", { FL = 15 }, { valid = true, vs = 3 }, { phase = "flying" }) == C.good)
     check("propColor: unflip reverse is blue",
         UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "unflip" }) == C.blue)
+    check("propColor: negative demand is blue",
+        UI.propColor("FL", { FL = -6 }, { valid = true, vs = 0 }, { phase = "flying" }) == C.blue)
     check("propColor: parked never faults",
         UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "parked" }) == C.good)
 end

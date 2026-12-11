@@ -136,6 +136,11 @@ check("rsc: mapping 6->102, 15->256, 0->0, clamp 99->256",
     rsc.speed_FL.calls[2] == 102 and rsc.speed_FL.calls[3] == 256
     and rsc.speed_FL.calls[4] == 0 and rsc.speed_FL.calls[5] == 256,
     table.concat(rsc.speed_FL.calls, ","))
+HW.setProp("FL", -7.5) HW.flushProps()
+HW.setProp("FL", -99) HW.flushProps()
+check("rsc: negative thrust -> negative RPM (unflip reverse), clamp -99->-256",
+    rsc.speed_FL.calls[6] == -128 and rsc.speed_FL.calls[7] == -256,
+    table.concat(rsc.speed_FL.calls, ","))
 
 -- ------------------------------------------------------------ concurrent batch
 HW.connect()

@@ -108,13 +108,17 @@ end
 local function engineTimes()
     local e = app.cfg.ship.engine or {}
     local start = HW.feature("engine_auto_start") and (e.start_seconds or 3) or 0
-    local clutch = start + (e.clutch_delay or 1)
+    -- With an engine-running sense link, the clutch point is when the
+    -- spool wait ends and the link gets checked; without one, the old
+    -- fixed clutch_delay after the starter.
+    local clutch = e.sense_side and (start + (e.sense_wait or 5)) or (start + (e.clutch_delay or 1))
     return start, clutch, math.max(e.boot_seconds or 5, clutch + 0.5)
 end
 
 local function beginBoot()
     if app.power ~= "off" then return end
     app.power, app.boot_t = "booting", 0
+    app.boot_sense_checked, app.boot_sense_ok, app.boot_sense_warned = nil, nil, nil
     say("STARTING ENGINES")
     U.log("engine start")
 end
@@ -139,10 +143,34 @@ end
 
 local function bootTick(dt)
     app.boot_t = app.boot_t + dt
+    local e = app.cfg.ship.engine or {}
     local start, clutch, total = engineTimes()
+    if e.sense_side and not app.boot_sense_checked then
+        app.boot_sense_checked = true
+        if HW.engineRunning() then
+            -- Already turning (power-off cuts the props, not the steam
+            -- engine): skip the starter and the spool wait, go to clutch.
+            app.boot_t = math.max(app.boot_t, clutch)
+            U.log("engine sense: already running, starter skipped")
+        end
+    end
+    if e.sense_side and not app.boot_sense_ok and app.boot_t >= clutch then
+        if HW.engineRunning() then
+            app.boot_sense_ok = true
+            U.log("engine sense: on, engaging clutch")
+        elseif start > 0 then
+            U.log("engine sense: off after spool wait, retrying starter")
+            say("ENGINE NOT RUNNING: RETRYING STARTER", D.C.warn)
+            app.boot_t = 0
+        elseif not app.boot_sense_warned then
+            app.boot_sense_warned = true
+            U.log("engine sense: off, waiting for the engine (no auto starter)")
+            say("WAITING FOR ENGINE", D.C.warn)
+        end
+    end
     HW.cutAll()
     HW.setStarter(app.boot_t < start)
-    HW.setClutch(app.boot_t >= clutch)
+    HW.setClutch(app.boot_t >= clutch and (not e.sense_side or app.boot_sense_ok))
     if app.boot_t < start then app.boot_step = "STARTER"
     elseif app.boot_t < clutch then app.boot_step = "SPINNING UP"
     else app.boot_step = "CLUTCH IN" end

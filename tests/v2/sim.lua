@@ -105,6 +105,7 @@ function Sim.new(o)
     self.relays = {}
     self.history = {}
     self.lift_reverse = false
+    self.engine_running = false -- steam engine, for the sense link (see :step)
     self.touch_v = nil
     self:snapshot()
     return self
@@ -132,7 +133,10 @@ function Sim:install(cfg)
         getType = function() return nil end,
         call = function() end,
     }
-    _G.redstone = { setOutput = function(side, v) if side == "left" then sim.lift_reverse = v end end }
+    _G.redstone = {
+        setOutput = function(side, v) if side == "left" then sim.lift_reverse = v end end,
+        getInput = function(side) return (side == "left" and sim.engine_running) or false end,
+    }
     _G.sublevel = {
         getLogicalPose = function()
             local h = sim.history[1]
@@ -294,6 +298,18 @@ function Sim:step(dt)
         q.w, q.x, q.y, q.z = q.w / n, q.x / n, q.y / n, q.z / n
     end
     self.t = self.t + dt
+    -- steam engine (sense link): cranking stops it; ~4 s after the starter
+    -- drops it catches and stays running (power-off cuts props, not steam)
+    -- until cranked again
+    local eng = self.cfg and self.cfg.engine
+    local er = eng and self.relays[(self.cfg.peripherals or {})[eng.relay_key or "engine_relay"]]
+    local starterOn = er ~= nil and er.out[eng.start_side or "left"] == (eng.active or 15)
+    if starterOn then
+        self._starter_on, self.engine_running, self._engine_at = true, false, nil
+    elseif self._starter_on then
+        self._starter_on, self._engine_at = false, self.t + 4
+    end
+    if self._engine_at and self.t >= self._engine_at then self.engine_running = true end
     -- gear sensor: whole blocks above ground, high = close
     local hb = self:height()
     self:setProx(hb >= 15 and 0 or math.max(0, math.min(15, math.floor(15 - hb))))

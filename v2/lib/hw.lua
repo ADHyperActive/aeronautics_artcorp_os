@@ -173,8 +173,21 @@ end
 
 function HW.setLiftReverse(on)
     local v = on == true
-    if cache["computer:left"] == v then return end
-    if pcall(redstone.setOutput, "left", v) then cache["computer:left"] = v end
+    local side = engine().lift_reverse_side or "left"
+    local ck = "computer:" .. side
+    if cache[ck] == v then return end
+    if pcall(function() return redstone.setOutput(side, v) end) then cache[ck] = v end
+end
+
+-- Steam-engine running sense: a redstone input on the computer's own face
+-- (ship.engine.sense_side -- "left" on Atlas, wired to a link that is on
+-- while the steam engine turns). nil when the ship has no such input, so
+-- boot keeps its old fixed timing there; true/false once wired.
+function HW.engineRunning()
+    local side = engine().sense_side
+    if not side then return nil end
+    local ok, v = pcall(function() return redstone.getInput(side) end)
+    return ok and v == true or false
 end
 
 -- Every prop stopped and untilted, rear off, reverses off. Clutch untouched.

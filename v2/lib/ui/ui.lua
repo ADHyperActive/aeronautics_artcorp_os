@@ -134,10 +134,26 @@ local function vbar(x, y, w, h, frac, color)
     if f > 0 then D.rect(x, y + h - f, w, f, color) end
 end
 
-local function thrustColor(v)
-    if v >= 14 then return C.bad elseif v >= 11.5 then return C.warn end
+-- Throttle values display in RPM (0-256), the rotational speed
+-- controllers' own scale, whatever drives the prop this tick.
+local function rpmOf(v)
+    return math.floor(U.clamp(v or 0, 0, 15) / 15 * 256 + 0.5)
+end
+UI.rpmOf = rpmOf
+
+-- Prop bar colour: green = forward thrust, blue = reverse (unflip, where
+-- the lift-reverse link flips every prop), red = fault: commanded near
+-- full yet the ship is not climbing, i.e. the prop is not producing the
+-- lift being asked of it.
+local function propColor(p, o, s, fl)
+    if fl and fl.phase == "unflip" then return C.blue end
+    local v = o and o[p] or 0
+    if v >= 14 and s and s.valid and fl and fl.phase ~= "parked" and (s.vs or 0) < 0.5 then
+        return C.bad
+    end
     return C.good
 end
+UI.propColor = propColor
 
 local function fmtDist(m)
     if not m then return "--" end
@@ -354,7 +370,7 @@ function UI:fly(m, static)
         { string.format("%.1f", s.hspeed), C.white, "M/S" },
         { string.format("%03d^", math.floor(s.heading + 0.5) % 360), C.white, nil },
         { string.format("%.0f", (m.ap and m.ap.goal_alt) or fl.alt_target), C.accent, "M" },
-        { string.format("%.1f", fl.ctl.margin), UI.marginColor(fl.ctl.margin), "/15" },
+        { string.format("%d", rpmOf(fl.ctl.margin)), UI.marginColor(fl.ctl.margin), "/256" },
     }
     if fl.phase == "parked" then vals[5] = { "GND", C.dim, nil } end
     for i, c in ipairs(cards) do
@@ -362,13 +378,17 @@ function UI:fly(m, static)
         self:part("card" .. i, v[1] .. v[2], function() cardValue(c[2], c[3], cw, v[1], v[2], v[3]) end)
     end
 
-    -- props + rear
+    -- props + rear (values in RPM; bar colour = direction/fault, see propColor)
     local o = fl.out
     local bx = x0 + 44
     local names = { "FL", "FR", "RL", "RR" }
+    local rearRpm = math.floor(((o.rear_rev and -1 or 1) * (o.rear or 0)) / 15 * 256 + 0.5)
     local sig = {}
-    for _, p in ipairs(names) do sig[#sig + 1] = string.format("%.0f%d", (o[p] or 0) * 2, o.tilt and o.tilt[p] or 0) end
-    sig[#sig + 1] = string.format("%.0f%s", (o.rear or 0) * 2, tostring(o.rear_rev))
+    for _, p in ipairs(names) do
+        sig[#sig + 1] = string.format("%d%d%s", rpmOf(o[p]),
+            o.tilt and o.tilt[p] or 0, tostring(propColor(p, o, s, fl) == C.bad))
+    end
+    sig[#sig + 1] = string.format("%+d", rearRpm)
     self:part("props", table.concat(sig, ","), function()
         D.rect(bx, py, W - bx - 6, 46, C.bg)
         for i, p in ipairs(names) do
@@ -376,14 +396,15 @@ function UI:fly(m, static)
             local v = o[p] or 0
             D.text(x, py, p, C.dim, C.bg)
             local t = o.tilt and o.tilt[p] or 0
-            bar(x, py + 11, 40, 12, v / 15, thrustColor(v))
-            D.text(x, py + 27, string.format("%.1f", v), C.text, C.bg)
+            bar(x, py + 11, 40, 12, v / 15, propColor(p, o, s, fl))
+            D.text(x, py + 27, string.format("%d", rpmOf(v)),
+                propColor(p, o, s, fl) == C.bad and C.bad or C.text, C.bg)
             if t ~= 0 then D.text(x + 40, py + 27, t > 0 and "FWD" or "BCK", C.accent, C.bg, 1, "r") end
         end
         local x = bx + 4 * 46 + 6
-        D.text(x, py, o.rear_rev and "REAR REV" or "REAR", o.rear_rev and C.warn or C.dim, C.bg)
-        bar(x, py + 11, W - x - 8, 12, (o.rear or 0) / 15, C.accent)
-        D.text(x, py + 27, string.format("%.0f/15", o.rear or 0), C.text, C.bg)
+        D.text(x, py, o.rear_rev and "REAR REV" or "REAR", o.rear_rev and C.blue or C.dim, C.bg)
+        bar(x, py + 11, W - x - 8, 12, math.abs(rearRpm) / 256, rearRpm < 0 and C.blue or C.good)
+        D.text(x, py + 27, string.format("%+d", rearRpm), rearRpm < 0 and C.blue or C.text, C.bg)
     end)
 end
 
@@ -566,7 +587,7 @@ function UI:auto(m, static)
         { string.format("%.0f", s.hspeed or 0), C.white, ap.v_sp and string.format("/%.0f", ap.v_sp) or "M/S" },
         { string.format("%.0f", s.alt or 0), C.white, string.format("/%.0f", ap.goal_alt or 0) },
         { string.format("%+.0f^", herr), math.abs(herr) > 15 and C.warn or C.white },
-        { string.format("%.1f", m.fl.ctl.margin), UI.marginColor(m.fl.ctl.margin), "/15" },
+        { string.format("%d", rpmOf(m.fl.ctl.margin)), UI.marginColor(m.fl.ctl.margin), "/256" },
     }
     for i, c in ipairs(cards) do
         local v = vals[i]
@@ -613,14 +634,14 @@ function UI:ship(m, static)
     }
     local base = fl.t.ship.hover_throttle
     local right = {
-        { "HOVER THRUST", string.format("%.2f / CFG %.1f", c.hover, base), C.text },
+        { "HOVER THRUST", string.format("%d / CFG %d RPM", rpmOf(c.hover), rpmOf(base)), C.text },
         { "PITCH TRIM", string.format("%+.2f", c.pi_), C.text },
         { "ROLL TRIM", string.format("%+.2f", c.ri), C.text },
         { "YAW TRIM", string.format("%+.2f", c.yi), math.abs(c.yi) > 0.3 and C.warn or C.text },
         { "REAR PITCH FF", string.format("%+.2f", c.rear_pk or 0), C.text },
         { "REAR YAW FF", string.format("%+.2f", c.rear_yk or 0), math.abs(c.rear_yk or 0) > 0.3 and C.warn or C.text },
         { "TURN BRAKE", string.format("%.1f ^/S2", c.yaw_brake or fl.t.yaw.brake_accel), C.text },
-        { "REAR CAP", string.format("%.0f/15", fl.rear_cap or 15), (fl.rear_cap or 15) < 14 and C.warn or C.text },
+        { "REAR CAP", string.format("%d/256", rpmOf(fl.rear_cap or 15)), (fl.rear_cap or 15) < 14 and C.warn or C.text },
         { "CALIBRATION", ((c.calibrated or 0) > 0) and "DONE (FROZEN)"
             or (fl.cal and string.format("RUNNING %d%%", math.floor((fl.cal.progress or 0) * 100)))
             or "HOVER HANDS-OFF", ((c.calibrated or 0) > 0) and C.good or C.warn },

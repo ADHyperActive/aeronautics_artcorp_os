@@ -161,6 +161,25 @@ do
     check("ship: TUNE PID button back on the normal tab", back["ship:tune"] ~= nil)
 end
 
+-- RPM display scale + prop bar colours (green forward, blue reverse,
+-- red fault = full commanded but not climbing)
+do
+    local C = SC.D.C
+    check("rpmOf: 0 / 7.5 / 15 -> 0 / 128 / 256",
+        UI.rpmOf(0) == 0 and UI.rpmOf(7.5) == 128 and UI.rpmOf(15) == 256)
+    check("rpmOf: clamped to the 0-256 scale", UI.rpmOf(99) == 256 and UI.rpmOf(-3) == 0)
+    check("propColor: forward is green",
+        UI.propColor("FL", { FL = 6 }, { valid = true, vs = 0 }, { phase = "flying" }) == C.good)
+    check("propColor: full but sinking is red fault",
+        UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "flying" }) == C.bad)
+    check("propColor: full and climbing is green",
+        UI.propColor("FL", { FL = 15 }, { valid = true, vs = 3 }, { phase = "flying" }) == C.good)
+    check("propColor: unflip reverse is blue",
+        UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "unflip" }) == C.blue)
+    check("propColor: parked never faults",
+        UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "parked" }) == C.good)
+end
+
 -- the start screen is titled with the ship's name, ATLAS, whatever the config says
 do
     local ui = SC.ui

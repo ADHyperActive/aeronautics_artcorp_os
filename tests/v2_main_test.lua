@@ -140,20 +140,21 @@ at(1.5, function()
     states.starter_mid = r.out[e.start_side]
     states.clutch_mid = r.out[e.clutch_side] or 0
 end)
--- 6 s: powered on, parked -> press SPACE to take off
-at(5.9, function()
-    -- engines just started from the start screen: parked, no tilt, gear down
-    local o = sim:readOutputs()
-    states.boot_tilt = o.FL_tilt ~= 0 or o.FR_tilt ~= 0 or o.RL_tilt ~= 0 or o.RR_tilt ~= 0
-end)
-at(6, function()
+-- boot now waits for the engine-running sense link: starter 3 s, spool
+-- 5 s, check, clutch in (~8.5 s); 9.4 s: powered on, parked -> SPACE take off
+at(9, function()
     local e = cfg.engine
     local r = sim:relay(cfg.peripherals[e.relay_key])
     states.clutch_on = r.out[e.clutch_side]
     states.starter_after = r.out[e.start_side]
-    sim:press("SPACE", true)
 end)
-at(6.2, function() sim:press("SPACE", false) end)
+at(9.4, function()
+    -- engines just started from the start screen: parked, no tilt, gear down
+    local o = sim:readOutputs()
+    states.boot_tilt = o.FL_tilt ~= 0 or o.FR_tilt ~= 0 or o.RL_tilt ~= 0 or o.RR_tilt ~= 0
+end)
+at(9.5, function() sim:press("SPACE", true) end)
+at(9.7, function() sim:press("SPACE", false) end)
 -- 20 s: go to NAV, the imported waypoint should be there; tap FLY
 at(20, function() states.alt20 = sim.pos.y return touchCell(Dref.W / 6 * 1.5, Dref.H - 8) end)
 at(20.5, function() states.tab = "nav" end)
@@ -466,6 +467,7 @@ do -- park the simulated ship on the ground, level, everything stopped
     sim.history = {}
     for _ = 1, 3 do sim:snapshot() end
     sim:setProx(15)
+    sim.engine_running, sim._starter_on, sim._engine_at = false, nil, nil -- cold engine: starter must run
 end
 files["v2/data/state"] = "return { where = \"ground\", gear = true }"
 files["v2/data/artcorp_lock.lua"] = nil

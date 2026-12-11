@@ -20,15 +20,22 @@ return {
     },
 
     -- Engine start + clutch (one relay, two faces)
-    -- Boot: starter (left) high for start_seconds, wait clutch_delay, clutch (right) high.
+    -- Boot: starter (left) high for start_seconds, then wait sense_wait for
+    -- the engine to catch (checked on the sense link below; retry starter
+    -- if it did not), then clutch (right) high. If the sense link is
+    -- already on when booting (power-off cuts props, not the steam
+    -- engine), the starter and the wait are skipped entirely.
     -- Shutdown (grounded power button): clutch off. Starter always off when not booting.
     engine = {
         relay_key = "engine_relay",
         start_side = "left",
         clutch_side = "right",
         start_seconds = 3,
-        clutch_delay = 1,   -- after starter stops
-        boot_seconds = 5,   -- total loading bar length
+        clutch_delay = 1,   -- after starter stops (only when no sense link)
+        sense_side = "left", -- computer's own left face: on = steam engine running
+        sense_wait = 5,      -- s to spool up after the starter drops, then check
+        lift_reverse_side = "left", -- computer face driving the unflip reverse link
+        boot_seconds = 5,   -- total loading bar length (floor; sense boot takes longer)
         active = 15,
         inactive = 0,
     },

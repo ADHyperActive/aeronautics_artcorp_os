@@ -148,21 +148,31 @@ function Flight:calibrationTick(s, dt, handsOff)
     -- that sat at 99% for as long as the steadiness check below failed,
     -- forever on a ship that never hangs still enough)
     local need, cap = k.min_time or 40, k.max_time or 120
-    cal.progress = math.min(cal.t / cap, 0.99)
-    if cal.t < need or #cal.hist < (k.window or 20) then return end
-    local lo, hi, att = { 9, 9, 9 }, { -9, -9, -9 }, 0
-    local avg = { 0, 0, 0 }
-    for _, h in ipairs(cal.hist) do
-        for i = 1, 3 do
-            lo[i], hi[i] = math.min(lo[i], h[i]), math.max(hi[i], h[i])
-            avg[i] = avg[i] + h[i] / #cal.hist
-        end
-        att = att + math.max(h[4], h[5])
-    end
-    att = att / #cal.hist
+    local window = k.window or 20
     local tol = k.trim_tol or 0.04
-    local steady = hi[1] - lo[1] < tol and hi[2] - lo[2] < tol and hi[3] - lo[3] < tol
-        and att < (k.level_tol or 1.5)
+    cal.progress = math.min(cal.t / cap, 0.99)
+    -- Live stats for the calibration banner: computed every tick once
+    -- samples exist. Completion semantics below are unchanged.
+    cal.need, cal.cap = need, cap
+    cal.etaMax = math.max(0, cap - cal.t)
+    cal.eta = cal.t < need and math.max(need - cal.t, window - #cal.hist) or nil
+    local lo, hi, avg, att = { 9, 9, 9 }, { -9, -9, -9 }, { 0, 0, 0 }, 0
+    local steady = false
+    if #cal.hist > 0 then
+        for _, h in ipairs(cal.hist) do
+            for i = 1, 3 do
+                lo[i], hi[i] = math.min(lo[i], h[i]), math.max(hi[i], h[i])
+                avg[i] = avg[i] + h[i] / #cal.hist
+            end
+            att = att + math.max(h[4], h[5])
+        end
+        att = att / #cal.hist
+        cal.spread = math.max(hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3])
+        cal.att = att
+        steady = #cal.hist >= window and cal.spread < tol and att < (k.level_tol or 1.5)
+    end
+    cal.steady = steady
+    if cal.t < need or #cal.hist < window then return end
     if not steady and cal.t < cap then return end
     if not steady then
         -- time's up: the trims are still wandering (a rocking hull) or the
@@ -436,7 +446,8 @@ function Flight:update(dt, keys)
             local alt0 = s.alt + (self.t.vertical.takeoff_climb or 20)
             local home_rpm = math.floor(U.clamp(self.atmos:hoverAt(alt0), 0, 15) / 15 * 256 + 0.5)
             self.sweep = { stage = "climb", t = 0, stable = 0, acc = 0, acct = 0,
-                level = 10, alt0 = alt0, home_rpm = home_rpm }
+                level = 10, alt0 = alt0, home_rpm = home_rpm,
+                elapsed = 0, probes = 0, cycle_t = 0, cycle_time = 0 }
             self:takeoff()
             self:notify("HOVER SWEEP: FINDING HOVER RPM")
             U.log("hover sweep: probing hover RPM at alt %.1f (model home %d RPM)", alt0, home_rpm)
@@ -566,6 +577,13 @@ function Flight:sweepTick(s, dt)
         return nil
     end
     sw.t = sw.t + dt
+    sw.elapsed = (sw.elapsed or 0) + dt
+    sw.cycle_t = (sw.cycle_t or 0) + dt
+    -- ETA: levels left (10..250) at the average observed seconds per probe
+    -- (probe + recenter); 4 s/level until the first probe has timed out
+    local avgCycle = (sw.probes and sw.probes > 0) and sw.cycle_time / sw.probes or 4
+    sw.eta = math.max(0, math.floor((260 - sw.level) / 10)) * avgCycle
+        + (sw.stage == "climb" and math.max(0, 8 - sw.t) or 0)
     local function stable()
         return math.abs(s.alt - sw.alt0) <= 2 and math.abs(s.vs or 0) <= 0.8
     end
@@ -573,7 +591,7 @@ function Flight:sweepTick(s, dt)
         if stable() then
             sw.stable = sw.stable + dt
             if sw.stable >= 0.5 or sw.t > 8 then
-                sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "probe", 0, 0, 0, 0
+                sw.stage, sw.t, sw.stable, sw.acc, sw.acct, sw.cycle_t = "probe", 0, 0, 0, 0, 0
             end
         else
             sw.stable = 0
@@ -591,16 +609,18 @@ function Flight:sweepTick(s, dt)
             local avg = sw.acct > 0 and sw.acc / sw.acct or 0
             if avg < -0.3 and not sw.below then sw.below = { rpm = sw.level, acc = avg } end
             if avg > 0.3 and not sw.above then sw.above = { rpm = sw.level, acc = avg } end
+            sw.probes = (sw.probes or 0) + 1
+            sw.cycle_time = (sw.cycle_time or 0) + (sw.cycle_t or 0)
             sw.level = sw.level + 10
             if sw.level > 256 then return self:sweepFinish(nil, s) end
-            sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "recenter", 0, 0, 0, 0
+            sw.stage, sw.t, sw.stable, sw.acc, sw.acct, sw.cycle_t = "recenter", 0, 0, 0, 0, 0
         end
         return { alt = s.alt, heading = s.heading, sweep_rpm = sw.level }
     end
     -- recenter: model hover RPM until back at the sweep altitude, stable
     if stable() then sw.stable = sw.stable + dt else sw.stable = 0 end
     if sw.stable >= 0.8 or sw.t > 5 then
-        sw.stage, sw.t, sw.stable, sw.acc, sw.acct = "probe", 0, 0, 0, 0
+        sw.stage, sw.t, sw.stable, sw.acc, sw.acct, sw.cycle_t = "probe", 0, 0, 0, 0, 0
     end
     return { alt = s.alt, heading = s.heading, sweep_rpm = sw.home_rpm }
 end

@@ -644,7 +644,9 @@ function UI:ship(m, static)
         { "TURN BRAKE", string.format("%.1f ^/S2", c.yaw_brake or fl.t.yaw.brake_accel), C.text },
         { "REAR CAP", string.format("%d/256", rpmOf(fl.rear_cap or 15)), (fl.rear_cap or 15) < 14 and C.warn or C.text },
         { "CALIBRATION", ((c.calibrated or 0) > 0) and "DONE (FROZEN)"
-            or (fl.cal and string.format("RUNNING %d%%", math.floor((fl.cal.progress or 0) * 100)))
+            or (fl.sweep and string.format("SWEEP %d RPM", fl.sweep.level or 0))
+            or (fl.cal and string.format("RUN %d%% ETA %s", math.floor((fl.cal.progress or 0) * 100),
+                fl.cal.eta and fmtTime(fl.cal.eta) or "--"))
             or "HOVER HANDS-OFF", ((c.calibrated or 0) > 0) and C.good or C.warn },
     }
     local function column(id, x, list)
@@ -1044,6 +1046,70 @@ end
 
 -- -------------------------------------------------------------- frame
 
+-- Live calibration banner: shown on every tab while the trim calibration
+-- (fl.cal) or the hover-RPM sweep (fl.sweep / fl.sweep_pending) is running,
+-- so the pilot can see exactly what the OS is doing, a progress bar, and an
+-- ETA. Drawn last (over the tab content) and registered with NO hits; the
+-- render() toggle on self.calShown forces a full redraw when it appears or
+-- vanishes so the content underneath is repainted cleanly.
+function UI:calBanner(m)
+    local fl = m.fl
+    if not fl then return end
+    local sw, cal = fl.sweep, fl.cal
+    if not sw and not cal and not fl.sweep_pending then return end
+    local W = D.W
+    local title, detail, frac, etaStr, sig
+    if sw then
+        title = "HOVER CALIBRATION (SWEEP)"
+        local s = m.s or {}
+        local altD = (s.alt or 0) - (sw.alt0 or 0)
+        if sw.stage == "probe" then
+            local avgacc = (sw.acct and sw.acct > 0) and sw.acc / sw.acct or 0
+            local bStr = sw.below and string.format("B %d %+.1f", sw.below.rpm or 0, sw.below.acc or 0) or "B --"
+            local aStr = sw.above and string.format("A %d %+.1f", sw.above.rpm or 0, sw.above.acc or 0) or "A --"
+            detail = string.format("PROBE %d RPM  D%+.1fm  ACC %+.2f  %s %s",
+                sw.level or 0, altD, avgacc, bStr, aStr)
+        elseif sw.stage == "recenter" then
+            detail = string.format("RECENTER %d RPM (MODEL)  ALT D%+.1fm", sw.home_rpm or 0, altD)
+        else -- climb
+            detail = string.format("CLIMB TO %.0fm  ALT %.0fm VS %+.1f", sw.alt0 or 0, s.alt or 0, s.vs or 0)
+        end
+        frac = U.clamp(((sw.level or 10) - 10) / 250, 0, 1)
+        etaStr = sw.eta and fmtTime(sw.eta) or "--"
+        sig = "sweep|" .. tostring(sw.stage) .. "|" .. tostring(sw.level)
+            .. "|" .. math.floor(sw.elapsed or 0) .. "|" .. math.floor(sw.eta or 0)
+            .. "|" .. (sw.below and "b" or "-") .. (sw.above and "a" or "-")
+    elseif cal then
+        title = "TRIM CALIBRATION"
+        local window = (fl.t and fl.t.calibration and fl.t.calibration.window) or 20
+        local tol = (fl.t and fl.t.calibration and fl.t.calibration.trim_tol) or 0.04
+        local c = fl.ctl or {}
+        local n = cal.hist and #cal.hist or 0
+        if n < window then
+            detail = string.format("COLLECTING SAMPLES %d/%d - KEEP HANDS OFF", n, window)
+        else
+            detail = string.format("P %+.2f R %+.2f Y %+.2f LEAN %.1f SPREAD %.3f/%.3f",
+                c.pi_ or 0, c.ri or 0, c.yi or 0, cal.att or 0, cal.spread or 0, tol)
+        end
+        frac = U.clamp((cal.t or 0) / (cal.need or 40), 0, 1)
+        etaStr = cal.eta and fmtTime(cal.eta) or ("<=" .. fmtTime(cal.etaMax or 0))
+        sig = "trim|" .. n .. "|" .. math.floor(cal.t or 0) .. "|" .. math.floor(cal.eta or 0)
+    else -- landing, sweep starts once parked
+        title = "HOVER CALIBRATION"
+        detail = "LANDING - SWEEP STARTS ON GROUND"
+        frac, etaStr, sig = 0, "--", "pending"
+    end
+    self:part("calbanner", sig, function()
+        D.rect(4, TOP + 1, W - 8, 38, C.panel2)
+        D.frame(4, TOP + 1, W - 8, 38, C.accent)
+        D.text(10, TOP + 4, title, C.accent, C.panel2)
+        D.text(10, TOP + 15, detail, C.text, C.panel2)
+        bar(10, TOP + 28, W - 95, 8, frac, C.accent)
+        D.text(W - 10, TOP + 27, string.format("%d%% ETA %s", math.floor((frac or 0) * 100), etaStr),
+            C.text, C.panel2, 1, "r")
+    end)
+end
+
 function UI:render(m)
     if not D.ok then return end
     D.begin()
@@ -1059,6 +1125,8 @@ function UI:render(m)
         D.finish()
         return
     end
+    local calActive = m.fl and (m.fl.cal or m.fl.sweep or m.fl.sweep_pending) or nil
+    if calActive ~= self.calShown then self.calShown = calActive self.full = true end
     local full = self.full or self.screen ~= self.tab
     if full then
         self.hits = {}
@@ -1070,6 +1138,7 @@ function UI:render(m)
     self:tabBar(m)
     local fn = self[self.tab]
     if fn then fn(self, m, full) end
+    self:calBanner(m)
     D.finish()
 end
 

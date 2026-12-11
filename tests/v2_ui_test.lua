@@ -183,6 +183,56 @@ do
         UI.propColor("FL", { FL = 15 }, { valid = true, vs = -2 }, { phase = "parked" }) == C.good)
 end
 
+-- calibration banner: live on any tab while trim cal / hover sweep runs
+do
+    local ui = SC.ui
+    local fl = worlds.hover.fl
+    local function capture(fn)
+        local texts = {}
+        local realText = SC.D.text
+        SC.D.text = function(x, y, t, ...) texts[#texts + 1] = tostring(t) return realText(x, y, t, ...) end
+        local ok, err = pcall(fn)
+        SC.D.text = realText
+        return ok, err, texts
+    end
+    local function has(texts, needle)
+        for _, t in ipairs(texts) do if t:find(needle, 1, true) then return true end end
+        return false
+    end
+    local hist = {}
+    for i = 1, 20 do hist[i] = { 0.1, -0.05, 0.01, 0.5, 0.4 } end
+    fl.cal = { t = 25, need = 40, cap = 120, progress = 25 / 120, eta = 15, etaMax = 95,
+        hist = hist, spread = 0.02, att = 0.8 }
+    local ok, err, texts = capture(function() frame(worlds.hover, "fly") end)
+    check("calbanner: trim renders", ok, err)
+    check("calbanner: trim title and ETA", has(texts, "TRIM CALIBRATION") and has(texts, "ETA 0:15"),
+        table.concat(texts, " | "))
+    check("calbanner: trim detail shows lean/spread",
+        has(texts, "LEAN 0.8") and has(texts, "SPREAD 0.020/0.040"), table.concat(texts, " | "))
+    local ok2, err2, texts2 = capture(function() frame(worlds.hover, "ship") end)
+    check("calbanner: also on the SHIP tab with RUN/ETA row", ok2 and has(texts2, "RUN 20% ETA 0:15"), err2)
+    fl.cal = nil
+    fl.sweep = { stage = "probe", level = 40, alt0 = 150, home_rpm = 102,
+        acc = -0.8, acct = 1.0, elapsed = 30, eta = 90, probes = 3,
+        below = { rpm = 30, acc = -0.8 } }
+    local ok3, err3, texts3 = capture(function() frame(worlds.hover, "fly") end)
+    check("calbanner: sweep renders", ok3, err3)
+    check("calbanner: sweep title, probe level and bracket",
+        has(texts3, "HOVER CALIBRATION (SWEEP)") and has(texts3, "PROBE 40 RPM") and has(texts3, "B 30 -0.8"),
+        table.concat(texts3, " | "))
+    check("calbanner: sweep ETA", has(texts3, "ETA 1:30"), table.concat(texts3, " | "))
+    local _, _, texts4 = capture(function() frame(worlds.hover, "ship") end)
+    check("calbanner: SHIP row shows SWEEP level", has(texts4, "SWEEP 40 RPM"), table.concat(texts4, " | "))
+    fl.sweep = nil
+    fl.sweep_pending = true
+    local _, _, texts5 = capture(function() frame(worlds.hover, "fly") end)
+    check("calbanner: pending shows landing text", has(texts5, "LANDING - SWEEP STARTS ON GROUND"),
+        table.concat(texts5, " | "))
+    fl.sweep_pending = nil
+    ui.calShown = nil
+    ui:invalidate()
+end
+
 -- the start screen is titled with the ship's name, ATLAS, whatever the config says
 do
     local ui = SC.ui

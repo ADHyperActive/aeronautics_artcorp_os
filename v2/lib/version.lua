@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.56", "CAL VIEW", "monitor shows live calibration(s) - trim and hover sweep stage, measurements, progress bar and ETA - on every tab while they run" },
     { "2.55", "HOVER MAP", "after calibration trim lands, a hover sweep probes RPM 10-256 at the calibration altitude and stores the measured hover speed as a feed-forward point, so the altitude PID only cleans up residuals instead of doing all the work" },
     { "2.54", "REVERSE RPM", "unflip reverse on speed-controller props is a negative RPM demand instead of driving the lift-reverse link (link kept only for relay-driven props)" },
     { "2.53", "SENSE SIDE", "engine-running sense link is read on the computer's right face (the side opposite the lift-reverse output)" },
@@ -58,7 +59,7 @@ return {
     number = latest[1],
     keyword = latest[2],
     note = latest[3],
-    date = "2026-12-10",
+    date = "2026-12-11",
     history = history,
     -- "v2.41 AUTO START"
     label = "v" .. latest[1] .. " " .. latest[2],

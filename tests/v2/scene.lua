@@ -38,21 +38,27 @@ function Scene.new()
         return m
     end
 
+    -- Scene ships are already calibrated: an uncalibrated ship gets the
+    -- fullscreen calibration screen (and START CALIBRATION on the splash),
+    -- which would hide the tab content these tests exercise. The cal-screen
+    -- tests set fl.cal/fl.sweep explicitly when they need it.
+    local function calibrated(w) w.fl.ctl.calibrated = 1 return w end
+
     -- a cruising ship mid-trip, banked a little
     function sc.cruise()
-        local w = World.new({ sim = { drag = 0.08, rear_dz = 0.4 } })
+        local w = calibrated(World.new({ sim = { drag = 0.08, rear_dz = 0.4 } }))
         w:startAP(wps[2])
         w:run(70)
         return w
     end
     function sc.hover()
-        local w = World.new():airborne(132, 40)
+        local w = calibrated(World.new():airborne(132, 40))
         w.sim.vel.x = 2
         w:run(3)
         return w
     end
     function sc.parked()
-        return World.new()
+        return calibrated(World.new())
     end
     sc.wps = wps
     sc.base = base

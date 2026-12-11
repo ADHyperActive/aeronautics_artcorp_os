@@ -829,7 +829,11 @@ end
 function UI:splash(m)
     local W, H = D.W, D.H
     local booting = m.power == "booting"
-    local sig = m.power .. string.format("%.0f", (m.boot_frac or 0) * 40) .. tostring(m.boot_step) .. table.concat(m.missing or {}, ",")
+    -- uncalibrated ships get START CALIBRATION as the primary button (the
+    -- plain START ENGINES below stays so the pilot is never trapped); a
+    -- model with no flight data at all counts as calibrated (older screens)
+    local calibrated = not (m.fl and m.fl.ctl) or (m.fl.ctl.calibrated or 0) > 0
+    local sig = m.power .. string.format("%.0f", (m.boot_frac or 0) * 40) .. tostring(m.boot_step) .. table.concat(m.missing or {}, ",") .. tostring(calibrated)
     if self.screen ~= "splash" then self.screen = "splash" self.sig = {} self.hits = {} self.full = false
         D.rect(0, 0, W, H, C.bg)
     end
@@ -848,7 +852,12 @@ function UI:splash(m)
             D.text(W / 2, by - 14, m.boot_step or "STARTING", C.accent, C.bg, 1, "c")
             bar(W / 2 - 100, by, 200, 8, m.boot_frac or 0, C.accent)
         else
-            self:button(W / 2 - 75, by - 8, 150, 30, "START ENGINES", "boot", "primary")
+            if calibrated then
+                self:button(W / 2 - 75, by - 8, 150, 30, "START ENGINES", "boot", "primary")
+            else
+                self:button(W / 2 - 75, by - 8, 150, 30, "START CALIBRATION", "bootcal", "primary")
+                self:button(W / 2 - 60, by + 26, 120, 18, "START ENGINES", "boot", "normal")
+            end
         end
         if m.missing and #m.missing > 0 then
             D.text(W / 2, H - 22, "MISSING: " .. table.concat(m.missing, " "):upper(), C.bad, C.bg, 1, "c")
@@ -1046,19 +1055,22 @@ end
 
 -- -------------------------------------------------------------- frame
 
--- Live calibration banner: shown on every tab while the trim calibration
--- (fl.cal) or the hover-RPM sweep (fl.sweep / fl.sweep_pending) is running,
--- so the pilot can see exactly what the OS is doing, a progress bar, and an
--- ETA. Drawn last (over the tab content) and registered with NO hits; the
--- render() toggle on self.calShown forces a full redraw when it appears or
--- vanishes so the content underneath is repainted cleanly.
-function UI:calBanner(m)
+-- Fullscreen calibration screen: replaces the tab content while the trim
+-- calibration (fl.cal) or the hover-RPM sweep (fl.sweep / fl.sweep_pending)
+-- is running. FLY-style layout -- horizon and the prop thrust bars stay, the
+-- pilot cards are replaced with calibration state/progress/ETA cards, and
+-- the compass slot carries the live detail line plus the progress bar.
+-- Registered with NO hits; the render() toggle on self.calShown forces a
+-- full redraw when it appears or vanishes so the content underneath is
+-- repainted cleanly.
+function UI:calScreen(m, static)
     local fl = m.fl
     if not fl then return end
     local sw, cal = fl.sweep, fl.cal
     if not sw and not cal and not fl.sweep_pending then return end
     local W = D.W
     local title, detail, frac, etaStr, sig
+    local state, elapsedStr, row3a, row3b, row3aLabel, row3bLabel
     if sw then
         title = "HOVER CALIBRATION (SWEEP)"
         local s = m.s or {}
@@ -1076,6 +1088,9 @@ function UI:calBanner(m)
         end
         frac = U.clamp(((sw.level or 10) - 10) / 250, 0, 1)
         etaStr = sw.eta and fmtTime(sw.eta) or "--"
+        state, elapsedStr = "SWEEP", fmtTime(sw.elapsed or 0)
+        row3a, row3b = { string.format("%d", sw.level or 0), C.accent, "RPM" }, { string.format("%+.1f", altD), C.white, "M" }
+        row3aLabel, row3bLabel = "RPM", "ALT ERR"
         sig = "sweep|" .. tostring(sw.stage) .. "|" .. tostring(sw.level)
             .. "|" .. math.floor(sw.elapsed or 0) .. "|" .. math.floor(sw.eta or 0)
             .. "|" .. (sw.below and "b" or "-") .. (sw.above and "a" or "-")
@@ -1093,20 +1108,92 @@ function UI:calBanner(m)
         end
         frac = U.clamp((cal.t or 0) / (cal.need or 40), 0, 1)
         etaStr = cal.eta and fmtTime(cal.eta) or ("<=" .. fmtTime(cal.etaMax or 0))
+        state, elapsedStr = "TRIM", fmtTime(cal.t or 0)
+        row3a, row3b = { string.format("%.1f", cal.att or 0), C.white, "DEG" }, { string.format("%d/%d", n, window), C.white, nil }
+        row3aLabel, row3bLabel = "LEAN", "SAMPLES"
         sig = "trim|" .. n .. "|" .. math.floor(cal.t or 0) .. "|" .. math.floor(cal.eta or 0)
     else -- landing, sweep starts once parked
         title = "HOVER CALIBRATION"
         detail = "LANDING - SWEEP STARTS ON GROUND"
         frac, etaStr, sig = 0, "--", "pending"
+        state, elapsedStr = "SWEEP", "--"
+        row3a, row3b = { "--", C.white, nil }, { "--", C.white, nil }
+        row3aLabel, row3bLabel = "MODE", "TARGET"
     end
-    self:part("calbanner", sig, function()
-        D.rect(4, TOP + 1, W - 8, 38, C.panel2)
-        D.frame(4, TOP + 1, W - 8, 38, C.accent)
-        D.text(10, TOP + 4, title, C.accent, C.panel2)
-        D.text(10, TOP + 15, detail, C.text, C.panel2)
-        bar(10, TOP + 28, W - 95, 8, frac, C.accent)
-        D.text(W - 10, TOP + 27, string.format("%d%% ETA %s", math.floor((frac or 0) * 100), etaStr),
-            C.text, C.panel2, 1, "r")
+    -- Fullscreen layout mirroring fly(): horizon + calibration cards on the
+    -- right, detail line + progress bar where the compass was, props below.
+    local s = m.s
+    local x0, y0 = 6, TOP + 5
+    local rx = x0 + HZ_W + 8
+    local cw = math.floor((W - rx - 6 - 6) / 2)
+    local cards = {
+        { "STATE", rx, y0 }, { "PROGRESS", rx + cw + 6, y0 },
+        { "ETA", rx, y0 + 39 }, { "ELAPSED", rx + cw + 6, y0 + 39 },
+        { row3aLabel, rx, y0 + 78 }, { row3bLabel, rx + cw + 6, y0 + 78 },
+    }
+    local py = y0 + HZ_H + 22
+    if static then
+        D.frame(x0 - 1, y0 - 1, HZ_W + 2, HZ_H + 2, C.line)
+        for _, c in ipairs(cards) do card(c[2], c[3], cw, c[1]) end
+        D.rect(x0 - 1, py - 4, W - 10, 1, C.line)
+        D.text(x0, py, "PROPS", C.dim, C.bg)
+    end
+    if not s or not s.valid then
+        self:part("hz", "invalid", function()
+            D.rect(x0, y0, HZ_W, HZ_H, C.panel)
+            D.text(x0 + HZ_W / 2, y0 + HZ_H / 2 - 3, "NO TELEMETRY", C.bad, C.panel, 1, "c")
+        end)
+        return
+    end
+    self:part("hz", string.format("%.0f/%.0f", s.pitch * 2, s.roll * 2), function()
+        D.blit(x0, y0, horizon(s.pitch, s.roll).rows)
+        local pr = string.format("P%+d^ R%+d^", math.floor(s.pitch + 0.5), math.floor(s.roll + 0.5))
+        D.rect(x0, y0 + HZ_H - 10, D.textW(pr) + 6, 10, C.panel)
+        D.text(x0 + 3, y0 + HZ_H - 9, pr, C.text, C.panel)
+    end)
+    self:part("caldetail", sig, function()
+        D.text(x0, y0 + HZ_H + 2, detail, C.accent, C.bg)
+        bar(x0, y0 + HZ_H + 10, W - 12, 7, frac, C.accent)
+    end)
+    local vals = {
+        { state, C.accent, nil },
+        { string.format("%d%%", math.floor((frac or 0) * 100)), C.white, nil },
+        { etaStr, C.white, nil },
+        { elapsedStr, C.white, nil },
+        row3a, row3b,
+    }
+    for i, c in ipairs(cards) do
+        local v = vals[i]
+        self:part("card" .. i, v[1] .. v[2], function() cardValue(c[2], c[3], cw, v[1], v[2], v[3]) end)
+    end
+
+    -- props + rear (values in RPM; bar colour = direction/fault, see propColor)
+    local o = fl.out
+    local bx = x0 + 44
+    local names = { "FL", "FR", "RL", "RR" }
+    local rearRpm = math.floor(((o.rear_rev and -1 or 1) * (o.rear or 0)) / 15 * 256 + 0.5)
+    local psig = {}
+    for _, p in ipairs(names) do
+        psig[#psig + 1] = string.format("%d%d%s", rpmOf(o[p]),
+            o.tilt and o.tilt[p] or 0, tostring(propColor(p, o, s, fl) == C.bad))
+    end
+    psig[#psig + 1] = string.format("%+d", rearRpm)
+    self:part("props", table.concat(psig, ","), function()
+        D.rect(bx, py, W - bx - 6, 46, C.bg)
+        for i, p in ipairs(names) do
+            local x = bx + (i - 1) * 46
+            local v = o[p] or 0
+            D.text(x, py, p, C.dim, C.bg)
+            local t = o.tilt and o.tilt[p] or 0
+            bar(x, py + 11, 40, 12, v / 15, propColor(p, o, s, fl))
+            D.text(x, py + 27, string.format("%d", rpmOf(v)),
+                propColor(p, o, s, fl) == C.bad and C.bad or C.text, C.bg)
+            if t ~= 0 then D.text(x + 40, py + 27, t > 0 and "FWD" or "BCK", C.accent, C.bg, 1, "r") end
+        end
+        local x = bx + 4 * 46 + 6
+        D.text(x, py, o.rear_rev and "REAR REV" or "REAR", o.rear_rev and C.blue or C.dim, C.bg)
+        bar(x, py + 11, W - x - 8, 12, math.abs(rearRpm) / 256, rearRpm < 0 and C.blue or C.good)
+        D.text(x, py + 27, string.format("%+d", rearRpm), rearRpm < 0 and C.blue or C.text, C.bg)
     end)
 end
 
@@ -1137,8 +1224,7 @@ function UI:render(m)
     self:topBar(m)
     self:tabBar(m)
     local fn = self[self.tab]
-    if fn then fn(self, m, full) end
-    self:calBanner(m)
+    if calActive then self:calScreen(m, full) elseif fn then fn(self, m, full) end
     D.finish()
 end
 

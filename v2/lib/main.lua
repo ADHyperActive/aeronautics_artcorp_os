@@ -126,6 +126,7 @@ end
 local function powerOff(why)
     local fl = app.fl
     app.pending_goto = nil -- switched off before a dispatch got going: drop it
+    app.calibrate_on_boot = nil -- switched off before calibration started: drop it
     if fl.ap then fl.ap:cancel("POWER OFF") fl.ap = nil end
     -- a summon survives a power cut: the engines start again and it carries on
     if app.lock and app.lock.mode == "summon" then app.pending_summon = { x = app.lock.x, z = app.lock.z } end
@@ -180,8 +181,17 @@ local function bootTick(dt)
         app.power = "on"
         app.fl:boot("ground")
         app.ui:invalidate()
-        say("ENGINES RUNNING: TAKE OFF WHEN READY", D.C.good)
-        U.log("engines running, parked")
+        if app.calibrate_on_boot then
+            -- START CALIBRATION on the splash: take off hands-off into the
+            -- trim calibration (the fullscreen cal screen takes over)
+            app.calibrate_on_boot = nil
+            app.fl:takeoff()
+            say("CALIBRATION: KEEP HANDS OFF", D.C.accent)
+            U.log("calibration: auto takeoff after boot")
+        else
+            say("ENGINES RUNNING: TAKE OFF WHEN READY", D.C.good)
+            U.log("engines running, parked")
+        end
     end
 end
 
@@ -485,6 +495,7 @@ local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ctl:land"] = true, ["ctl:landof
 local function act(a)
     if not a then return end
     local fl, ui = app.fl, app.ui
+    if a == "bootcal" then app.calibrate_on_boot = true return beginBoot() end
     if a == "boot" then return beginBoot() end
     if a:match("^tour:") then return tourAct(a) end -- engines on or off
     if app.power ~= "on" then return end

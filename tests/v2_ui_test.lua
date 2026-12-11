@@ -204,29 +204,30 @@ do
     fl.cal = { t = 25, need = 40, cap = 120, progress = 25 / 120, eta = 15, etaMax = 95,
         hist = hist, spread = 0.02, att = 0.8 }
     local ok, err, texts = capture(function() frame(worlds.hover, "fly") end)
-    check("calbanner: trim renders", ok, err)
-    check("calbanner: trim title and ETA", has(texts, "TRIM CALIBRATION") and has(texts, "ETA 0:15"),
+    check("calscreen: trim renders fullscreen", ok, err)
+    check("calscreen: trim state card and ETA",
+        has(texts, "TRIM") and has(texts, "ETA") and has(texts, "0:15"),
         table.concat(texts, " | "))
-    check("calbanner: trim detail shows lean/spread",
-        has(texts, "LEAN 0.8") and has(texts, "SPREAD 0.020/0.040"), table.concat(texts, " | "))
-    local ok2, err2, texts2 = capture(function() frame(worlds.hover, "ship") end)
-    check("calbanner: also on the SHIP tab with RUN/ETA row", ok2 and has(texts2, "RUN 20% ETA 0:15"), err2)
+    check("calscreen: trim detail shows lean/spread",
+        has(texts, "LEAN") and has(texts, "SPREAD 0.020/0.040"), table.concat(texts, " | "))
+    check("calscreen: fly gauges replaced while calibrating",
+        not has(texts, "TARGET ALT") and not has(texts, "ALTITUDE"), table.concat(texts, " | "))
     fl.cal = nil
     fl.sweep = { stage = "probe", level = 40, alt0 = 150, home_rpm = 102,
         acc = -0.8, acct = 1.0, elapsed = 30, eta = 90, probes = 3,
         below = { rpm = 30, acc = -0.8 } }
     local ok3, err3, texts3 = capture(function() frame(worlds.hover, "fly") end)
-    check("calbanner: sweep renders", ok3, err3)
-    check("calbanner: sweep title, probe level and bracket",
-        has(texts3, "HOVER CALIBRATION (SWEEP)") and has(texts3, "PROBE 40 RPM") and has(texts3, "B 30 -0.8"),
+    check("calscreen: sweep renders fullscreen", ok3, err3)
+    check("calscreen: sweep state, probe level and bracket",
+        has(texts3, "SWEEP") and has(texts3, "PROBE 40 RPM") and has(texts3, "B 30 -0.8"),
         table.concat(texts3, " | "))
-    check("calbanner: sweep ETA", has(texts3, "ETA 1:30"), table.concat(texts3, " | "))
-    local _, _, texts4 = capture(function() frame(worlds.hover, "ship") end)
-    check("calbanner: SHIP row shows SWEEP level", has(texts4, "SWEEP 40 RPM"), table.concat(texts4, " | "))
+    check("calscreen: sweep ETA", has(texts3, "ETA") and has(texts3, "1:30"), table.concat(texts3, " | "))
+    check("calscreen: fly gauges replaced during sweep",
+        not has(texts3, "TARGET ALT") and not has(texts3, "ALTITUDE"), table.concat(texts3, " | "))
     fl.sweep = nil
     fl.sweep_pending = true
     local _, _, texts5 = capture(function() frame(worlds.hover, "fly") end)
-    check("calbanner: pending shows landing text", has(texts5, "LANDING - SWEEP STARTS ON GROUND"),
+    check("calscreen: pending shows landing text", has(texts5, "LANDING - SWEEP STARTS ON GROUND"),
         table.concat(texts5, " | "))
     fl.sweep_pending = nil
     ui.calShown = nil
@@ -251,6 +252,40 @@ do
     check("splash: titled ATLAS", atlas and not other, table.concat(texts, " | "))
     check("splash: START still there", ui:touch(W / 2, 128) == "boot")
     ui.screen = nil
+end
+
+-- uncalibrated: the start screen offers START CALIBRATION first (with a
+-- plain START ENGINES escape underneath); calibrated ships just START ENGINES
+do
+    local ui = SC.ui
+    local ctl = worlds.parked.fl.ctl
+    local function splashTexts()
+        ui.screen = nil
+        ui:invalidate()
+        local texts = {}
+        local realText = SC.D.text
+        SC.D.text = function(x, y, t, ...) texts[#texts + 1] = tostring(t) return realText(x, y, t, ...) end
+        local ok, err = pcall(ui.render, ui, SC.base(worlds.parked, { power = "off" }))
+        SC.D.text = realText
+        return ok, err, texts
+    end
+    local function has(texts, needle)
+        for _, t in ipairs(texts) do if t:find(needle, 1, true) then return true end end
+        return false
+    end
+    ctl.calibrated = 1
+    local _, _, calTexts = splashTexts()
+    check("splash cal: calibrated ship gets no START CALIBRATION", not has(calTexts, "START CALIBRATION"),
+        table.concat(calTexts, " | "))
+    ctl.calibrated = 0
+    local ok, err, texts = splashTexts()
+    check("splash cal: uncalibrated render", ok, err)
+    check("splash cal: START CALIBRATION offered", has(texts, "START CALIBRATION"), table.concat(texts, " | "))
+    check("splash cal: primary tap is bootcal", ui:touch(W / 2, 128) == "bootcal", ui:touch(W / 2, 128))
+    check("splash cal: START ENGINES escape below", ui:touch(W / 2, 163) == "boot", ui:touch(W / 2, 163))
+    ctl.calibrated = 1 -- scene worlds are calibrated (see scene.lua)
+    ui.screen = nil
+    ui:invalidate()
 end
 
 -- the tour's first step says to open the steam engine's water valve

@@ -35,6 +35,9 @@ for k, v in pairs(cfg.peripherals) do WIRED[#WIRED + 1] = string.format("  [%q] 
 WIRED = table.concat(WIRED) .. "}\n"
 files["config/assignments_atlas.lua"] = WIRED
 files["v2/data/tour_done"] = "1"
+-- already calibrated: the fullscreen cal screen would hide the tab content
+-- this script taps through (calibration itself is covered in v2_test)
+files["v2/data/learned.lua"] = "return { fmt = 3, hover = 6, calibrated = 1, pi_ = 0, ri = 0, yi = 0, roll_sign = 1, pitch_sign = 1, roll_known = 1, pitch_known = 1 }"
 local dirs = { ["config"] = true, ["v2"] = true }
 
 local saved = { loadfile = loadfile, dofile = dofile, fs = rawget(_G, "fs") }

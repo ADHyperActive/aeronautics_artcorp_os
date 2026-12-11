@@ -246,6 +246,94 @@ local function saveHere(name)
     end
 end
 
+-- ------------------------------------------------------------ manual PID tuning
+-- The SHIP tab's TUNE PID panel: +/- steps a gain by 15% per tap, applied
+-- LIVE (the controllers read the shared tune table every tick). Tuned keys
+-- persist to v2/data/tune_local.lua, which Config.load merges over
+-- tune.lua at boot; DEFAULTS puts every tuned gain back and removes it.
+local TUNE_LOCAL = ROOT .. "/data/tune_local.lua"
+local TUNE_DEFS = {
+    { id = "pk", label = "PITCH KP", sec = "attitude", key = "kp" },
+    { id = "pd", label = "PITCH KD", sec = "attitude", key = "kd" },
+    { id = "rk", label = "ROLL KP", sec = "attitude.roll", key = "kp" },
+    { id = "rd", label = "ROLL KD", sec = "attitude.roll", key = "kd" },
+    { id = "ki", label = "TRIM KI", sec = "attitude", key = "ki" },
+    { id = "ag", label = "ALT GAIN", sec = "vertical", key = "alt_gain" },
+    { id = "rp", label = "RATE P", sec = "vertical", key = "rate_gain" },
+    { id = "ri", label = "RATE INT", sec = "vertical", key = "rate_int" },
+}
+Main.TUNE_DEFS = TUNE_DEFS
+
+local function gainGet(tune, d)
+    local s = tune
+    for part in d.sec:gmatch("[^.]+") do s = s and s[part] end
+    return s and s[d.key]
+end
+
+local function gainSet(tune, d, v)
+    local s = tune
+    for part in d.sec:gmatch("[^.]+") do
+        if type(s[part]) ~= "table" then s[part] = {} end
+        s = s[part]
+    end
+    s[d.key] = v
+end
+
+local function tuneDefaults()
+    if not app.tune_defaults then
+        local ok, t = pcall(dofile, ROOT .. "/tune.lua")
+        app.tune_defaults = (ok and type(t) == "table") and t or {}
+    end
+    return app.tune_defaults
+end
+
+local function tunedList()
+    if not (app.cfg and app.cfg.tune) then return nil end
+    local defs, out = tuneDefaults(), {}
+    for _, d in ipairs(TUNE_DEFS) do
+        out[#out + 1] = { id = d.id, label = d.label,
+            value = gainGet(app.cfg.tune, d), def = gainGet(defs, d) }
+    end
+    return out
+end
+
+local function saveTunedGains()
+    local loc = {}
+    for _, d in ipairs(TUNE_DEFS) do
+        local v, dv = gainGet(app.cfg.tune, d), gainGet(tuneDefaults(), d)
+        if v and dv and math.abs(v - dv) > 1e-12 then gainSet(loc, d, v) end
+    end
+    if next(loc) == nil then pcall(fs.delete, TUNE_LOCAL)
+    else U.saveTable(TUNE_LOCAL, loc) end
+end
+
+local function tuneStep(id, dir)
+    local d
+    for _, x in ipairs(TUNE_DEFS) do if x.id == id then d = x break end end
+    if not d then return end
+    local tune, def = app.cfg.tune, gainGet(tuneDefaults(), d)
+    local cur = gainGet(tune, d)
+    if not (cur and def) then return end
+    local v = U.clamp(cur * (dir > 0 and 1.15 or 1 / 1.15), def * 0.25, def * 4)
+    if v == cur then return say(d.label .. (dir > 0 and " AT MAX" or " AT MIN"), D.C.warn) end
+    gainSet(tune, d, v)
+    saveTunedGains()
+    U.log("tune: %s = %.4g (default %.4g)", d.label, v, def)
+    app.ui:invalidate()
+    return say(string.format("%s %.3g (DEF %.3g)", d.label, v, def), D.C.accent)
+end
+
+local function tuneReset()
+    for _, d in ipairs(TUNE_DEFS) do
+        local dv = gainGet(tuneDefaults(), d)
+        if dv then gainSet(app.cfg.tune, d, dv) end
+    end
+    pcall(fs.delete, TUNE_LOCAL)
+    U.log("tune: reset to defaults")
+    app.ui:invalidate()
+    return say("TUNING RESET TO DEFAULTS", D.C.good)
+end
+
 -- Pilot controls that would end, replace or land an ArtCorp summon.
 local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ctl:land"] = true, ["ctl:landoff"] = true,
     ["ctl:estop"] = true, ["ctl:power"] = true, ["wp:fly"] = true }
@@ -369,6 +457,14 @@ local function act(a)
         saveLearned(c)
         return say("RESET: HOVER HANDS-OFF TO CALIBRATE")
     end
+    if a == "ship:tune" then
+        ui.tuneView = not ui.tuneView
+        ui:invalidate()
+        return
+    end
+    if a == "tune:default" then return tuneReset() end
+    local tune_id, tune_dir = a:match("^tune:(%w+):([+-])$")
+    if tune_id then return tuneStep(tune_id, tune_dir == "+" and 1 or -1) end
     -- world backup on a floppy in any disk drive on the network: waypoints,
     -- measured air, learned trims + hover (never the wiring: that is the
     -- repo's config and this computer's own peripheral names)
@@ -548,7 +644,7 @@ local function model()
         rec = Rec.on, rec_t = Rec.duration(), rec_n = #Rec.samples,
         loop = app.loop, disk = app.disk, missing = app.missing,
         confirm = app.confirm, clutch = app.power == "on" and HW.feature("clutch"),
-        last_ap = app.last_ap,
+        last_ap = app.last_ap, tuned = tunedList(),
     }
 end
 

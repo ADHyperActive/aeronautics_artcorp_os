@@ -34,6 +34,7 @@ function UI.new()
     self.tab = "fly"
     self.sig, self.hits = {}, {}
     self.sel, self.scroll = 1, 0
+    self.tuneView = false
     self.full = true
     self.screen = nil
     return self
@@ -578,6 +579,7 @@ end
 -- -------------------------------------------------------------- SHIP
 
 function UI:ship(m, static)
+    if self.tuneView then return self:tunePanel(m, static) end
     local W = D.W
     local fl, s = m.fl, m.s
     local c = fl.ctl
@@ -586,13 +588,13 @@ function UI:ship(m, static)
     local lx, rx = 6, 12 + colw
     if static then
         D.text(lx, y0, "HARDWARE", C.accent, C.bg)
-        D.text(rx, y0, "LEARNED IN FLIGHT", C.accent, C.bg)
+        D.text(rx, y0, "LEARNED", C.accent, C.bg)
         self:button(rx, y0 + 140, colw, 18, "RESET LEARNED VALUES", "ship:reset", "normal")
         -- world backup (waypoints, air, learned) on a floppy in any disk drive
         local bw = math.floor((colw - 4) / 2)
         self:button(lx, y0 + 140, bw, 18, "SAVE DISK", "ship:disksave", "normal")
         self:button(lx + bw + 4, y0 + 140, bw, 18, "LOAD DISK", "ship:diskload", "normal")
-        D.text(lx + colw, y0, "OS V" .. V.number, C.accent, C.bg, 1, "r")
+        self:button(rx + colw - 72, y0 - 4, 72, 14, "TUNE PID", "ship:tune", "warn")
     end
     local loop = m.loop or {}
     local left = {
@@ -632,6 +634,51 @@ function UI:ship(m, static)
     end
     column("l", lx, left)
     column("r", rx, right)
+end
+
+-- Manual PID tuning (SHIP tab, TUNE PID button): one row per gain with
+-- -/+ steppers (15% per tap, main.lua applies + persists to tune_local).
+-- The % at the right is the gain's distance from its tune.lua default.
+function UI:tunePanel(m, static)
+    local W = D.W
+    local y0 = TOP + 6
+    local list = m.tuned
+    local by = y0 + 16 + 8 * 16 + 4
+    if static then
+        D.text(6, y0, "MANUAL PID TUNING", C.accent, C.bg)
+        D.text(W - 6, y0, "STEP 15%  APPLIES LIVE", C.dim, C.bg, 1, "r")
+        self:button(6, by, 84, 18, "< BACK", "ship:tune", "normal")
+        self:button(W - 90, by, 84, 18, "DEFAULTS", "tune:default", "warn")
+        if list then
+            for i, g in ipairs(list) do
+                local y = y0 + 16 + (i - 1) * 16
+                self:hit(102, y + 1, 28, 14, "tune:" .. g.id .. ":-")
+                self:hit(216, y + 1, 28, 14, "tune:" .. g.id .. ":+")
+            end
+        end
+    end
+    if not list then
+        D.text(W / 2, y0 + 60, "NO TUNING DATA", C.bad, C.bg, 1, "c")
+        return
+    end
+    local function fmt(v)
+        if not v then return "--" end
+        if math.abs(v) < 0.1 then return string.format("%.3f", v) end
+        return string.format("%.2f", v)
+    end
+    for i, g in ipairs(list) do
+        local y = y0 + 16 + (i - 1) * 16
+        self:part("tune" .. i, g.id .. fmt(g.value) .. fmt(g.def), function()
+            D.rect(6, y, W - 12, 15, C.panel)
+            D.text(10, y + 4, g.label, C.text, C.panel)
+            self:button(102, y + 1, 28, 14, "-", nil, "normal")
+            local dv = (g.value and g.def) and (g.value / g.def - 1) * 100 or 0
+            D.text(173, y + 4, fmt(g.value), C.white, C.panel, 1, "c")
+            self:button(216, y + 1, 28, 14, "+", nil, "normal")
+            D.text(W - 10, y + 4, string.format("%+.0f%%", dv),
+                math.abs(dv) > 0.5 and C.warn or C.dim, C.panel, 1, "r")
+        end)
+    end
 end
 
 -- -------------------------------------------------------------- ALERT

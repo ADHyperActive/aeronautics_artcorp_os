@@ -89,6 +89,43 @@ do
     end
 end
 
+-- SHIP tab TUNE PID panel: steppers for every gain, BACK / DEFAULTS, all
+-- clear of the tab bar, touches land on the right actions
+do
+    local tuned = {}
+    for _, d in ipairs({ { "pk", "PITCH KP", 0.05 }, { "pd", "PITCH KD", 0.30 },
+        { "rk", "ROLL KP", 0.03 }, { "rd", "ROLL KD", 0.12 }, { "ki", "TRIM KI", 0.005 },
+        { "ag", "ALT GAIN", 0.8 }, { "rp", "RATE P", 1.2 }, { "ri", "RATE INT", 0.35 } }) do
+        tuned[#tuned + 1] = { id = d[1], label = d[2], value = d[3], def = d[3] }
+    end
+    SC.ui.tuneView = true
+    SC.mon.errors = {}
+    local ok, err = pcall(frame, worlds.parked, "ship", { tuned = tuned })
+    check("tune panel: renders", ok, err)
+    check("tune panel: no draw errors", #SC.mon.errors == 0, SC.mon.errors[1])
+    local acts = {}
+    for _, h in ipairs(SC.ui.hits) do
+        acts[h.action] = h
+        if not h.action:match("^tab:") then
+            check("tune panel: hit clear of tab bar " .. h.action,
+                h.x >= 0 and h.y >= 0 and h.x + h.w <= W and h.y + h.h <= TAB_Y,
+                string.format("%d,%d %dx%d", h.x, h.y, h.w, h.h))
+        end
+    end
+    check("tune panel: steppers for every gain", acts["tune:pk:+"] and acts["tune:pk:-"]
+        and acts["tune:ki:+"] and acts["tune:ri:+"] and acts["tune:ri:-"])
+    check("tune panel: BACK and DEFAULTS there", acts["ship:tune"] and acts["tune:default"])
+    if acts["tune:pk:+"] then
+        local h = acts["tune:pk:+"]
+        check("tune panel: touch +", SC.ui:touch(h.x + h.w / 2, h.y + h.h / 2) == "tune:pk:+")
+    end
+    SC.ui.tuneView = false
+    frame(worlds.parked, "ship")
+    local back = {}
+    for _, h in ipairs(SC.ui.hits) do back[h.action] = h end
+    check("ship: TUNE PID button back on the normal tab", back["ship:tune"] ~= nil)
+end
+
 -- the start screen is titled with the ship's name, ATLAS, whatever the config says
 do
     local ui = SC.ui

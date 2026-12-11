@@ -163,6 +163,19 @@ at(21, function()
         if h.action == "wp:fly" then return touchCell(h.x + 5, h.y + 5) end
     end
 end)
+-- 25 s: SHIP tab -> TUNE PID -> PITCH KP + (manual tuning applies live and
+-- persists to tune_local.lua; checked after the run below)
+at(25, function() return touchCell(Dref.W / 6 * 3.5, Dref.H - 8) end)
+at(26, function()
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == "ship:tune" then return touchCell(h.x + 5, h.y + 5) end
+    end
+end)
+at(27, function()
+    for _, h in ipairs(UIref._last.hits) do
+        if h.action == "tune:pk:+" then return touchCell(h.x + 5, h.y + 5) end
+    end
+end)
 at(300, function() return { "terminate" } end)
 
 si = 1
@@ -259,6 +272,9 @@ check("autopilot hop: landed at the waypoint (< 15 m)", sim.pos.y < 64.5 and mis
 local r = sim:relay(cfg.peripherals[cfg.engine.relay_key])
 check("autopilot hop: powered off (clutch out)", (r.out[cfg.engine.clutch_side] or 0) == 0)
 check("learned values saved", files["v2/data/learned.lua"] ~= nil)
+check("tune: PITCH KP +15% persisted to tune_local.lua",
+    (files["v2/data/tune_local.lua"] or ""):find("[\"kp\"] = 0.057", 1, true) ~= nil, files["v2/data/tune_local.lua"])
+check("tune: step logged", (files["v2/data/log.txt"] or ""):find("tune: PITCH KP", 1, true) ~= nil)
 check("slot remembered", files["v2/data/slot"] == "atlas", files["v2/data/slot"])
 local errs = 0
 for _, l in ipairs(printed) do if l:find("ERROR") or l:find("%[UI%]") then errs = errs + 1 print("  log: " .. l) end end

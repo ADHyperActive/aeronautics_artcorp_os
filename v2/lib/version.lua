@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.48", "TUNE", "manual PID tuning on the SHIP tab: +/- steps pitch/roll/trim and altitude gains by 15% live, saved across restarts, DEFAULTS restores them" },
     { "2.47", "RPM", "lift-prop rotational speed controllers drive the props directly in RPM (256 steps, no 15-level redstone quantisation); tilt stays on the relays" },
     { "2.46", "STEADY", "altitude hold stops bobbing: hover learning rejects ground-rest samples that poisoned the air model (hover had collapsed to 0.66), and poisoned saved values are clamped/rejected on boot" },
     { "2.45", "ON TIME", "control loop back to 20 Hz: pose+velocity fetched together (one server tick, not two) and the tick timer armed before the work; was ~150 ms" },

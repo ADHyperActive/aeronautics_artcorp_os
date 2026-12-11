@@ -28,6 +28,9 @@ return {
         rate_gain = 1.2,     -- (m/s^2) per (m/s) of climb-rate error
         rate_int = 0.35,     -- integral on climb-rate error
         int_limit = 3,       -- m/s^2
+        hold_fb_gain = 0.12, -- thrust units per m of altitude error (hold-lane damping)
+        hold_fb_damp = 0.18, -- thrust units per m/s of climb rate (hold-lane damping)
+        hold_fb_max = 2.5,   -- clamp on the hold-lane feedback term (thrust units)
         hover_learn = true,  -- learn the real hover throttle in flight
         hover_learn_tau = 15,-- s (the fixed-speed hold settles off-target until this is right)
     },

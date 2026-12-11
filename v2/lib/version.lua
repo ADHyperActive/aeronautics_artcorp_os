@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.62", "HOLD DAMP", "hold lane gains gentle altitude/vertical-speed feedback (clamped +-2.5 thrust) so the open-loop density spring no longer limit-cycles into saturation and repeated unflips behind the ~1 s prop spool lag" },
     { "2.61", "VERSION FIX", "version history reordered newest-first (2.57 had ended up on top, so ships running 2.58-2.60 displayed 2.57)" },
     { "2.60", "CAL SCREEN", "calibration screen is its own layout instead of a FLY copy: big progress bar and calibration data in the main area, thrust bars kept at the bottom, tab bar removed while calibrating" },
     { "2.59", "UPDATE", "UPDATE button on CTRL (replaces LAND + OFF): type a commit code on the keyboard computer or press enter for latest; downloads and applies the update on restart, no need to reach the ship computer" },

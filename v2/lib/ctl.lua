@@ -122,17 +122,24 @@ end
 -- ship up AT the target altitude, and keep it there. Below the target the
 -- air is thicker, so that speed lifts; above it the air is thinner, so it
 -- sinks; climbing fast, the airflow through the props takes lift away. The
--- air itself brings the ship to the target, with no overshoot correction
--- swinging the props up and down. The learned hover throttle (see below)
--- corrects the speed if the ship settles a little off.
+-- air itself brings the ship most of the way to the target; a small P/D
+-- feedback term (clamped to a few thrust units) damps the arrival, because
+-- the density spring alone is underdamped behind ~1 s of prop spool lag --
+-- and wherever the air is unmeasured the assumed trend is wrong outright.
+-- The learned hover throttle (see below) corrects the speed if the ship
+-- settles a little off.
 function Ctl:holdLift(s, alt_target)
     local cosatt = math.max(math.abs(s.up_y or 1), 0.5)
     self.vi = 0
     self.vs_sp, self.a_cmd = nil, 0
-    if self.atmos then return self.atmos:hoverAt(alt_target) / cosatt end
+    local v = self.t.vertical
+    local fbMax = v.hold_fb_max or 2.5
+    local fb = U.clamp((v.hold_fb_gain or 0.12) * (alt_target - s.alt)
+        - (v.hold_fb_damp or 0.18) * (s.vs or 0), -fbMax, fbMax)
+    if self.atmos then return (self.atmos:hoverAt(alt_target) + fb) / cosatt end
     local ph = self.t.physics
     local press_t = math.exp(-ph.press_k * (alt_target - ph.press_ref))
-    return self.hover / press_t / cosatt
+    return (self.hover / press_t + fb) / cosatt
 end
 
 -- In-flight air learning: when the ship hangs steady, the lift it is

@@ -450,6 +450,28 @@ do
     check("throttle hold: arrives within 3 m", math.abs(alt - 180) < 3, f(alt))
     check("throttle hold: no big overshoot (< 4 m)", peak < 184, f(peak))
     check("throttle hold: props steady (one level of dither)", lmax - lmin <= 1, lmin .. ".." .. lmax)
+
+    -- same hold at the real 20 Hz loop rate with the real ~1 s spool lag:
+    -- the open-loop density spring limit-cycled here on the ship (alt
+    -- swinging, props saturating, repeated unflips); the hold-lane feedback
+    -- term must damp it
+    local w4 = World.new({ loop_ticks = 1, sim = { prop_tau = 1.0 } }):airborne(120, 0)
+    w4.fl.ctl.roll_known, w4.fl.ctl.pitch_known = 1, 1
+    w4.fl.ctl.calibrated = 1
+    w4.fl.calib = nil
+    local peak4, maxvs4 = 0, 0
+    w4:run(90, function(w)
+        w.fl.alt_target = 180
+        local t = w:truth()
+        peak4 = math.max(peak4, t.alt)
+        if w.t > 40 then maxvs4 = math.max(maxvs4, math.abs(t.vy)) end
+    end)
+    local alt4 = w4:truth().alt
+    print(string.format("hold 20hz lag: alt %.1f (want 180) peak %.1f, max |vs| after 40 s %.1f", alt4, peak4, maxvs4))
+    check("hold 20hz lag: arrives within 3 m", math.abs(alt4 - 180) < 3, f(alt4))
+    check("hold 20hz lag: no big overshoot (< 4 m)", peak4 < 184, f(peak4))
+    check("hold 20hz lag: settled, no bobbing (|vs| < 3 after 40 s)", maxvs4 < 3, f(maxvs4))
+    check("hold 20hz lag: never flipped", w4.fl.phase == "flying", w4.fl.phase)
 end
 
 -- 17. Landing leans gently against sideways drift (v2.23 flight: landed

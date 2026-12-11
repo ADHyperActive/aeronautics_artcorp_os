@@ -212,6 +212,8 @@ do
         has(texts, "LEAN") and has(texts, "SPREAD 0.020/0.040"), table.concat(texts, " | "))
     check("calscreen: fly gauges replaced while calibrating",
         not has(texts, "TARGET ALT") and not has(texts, "ALTITUDE"), table.concat(texts, " | "))
+    check("calscreen: tab bar removed while calibrating",
+        not has(texts, "CTRL") and has(texts, "TRIM CALIBRATION"), table.concat(texts, " | "))
     fl.cal = nil
     fl.sweep = { stage = "probe", level = 40, alt0 = 150, home_rpm = 102,
         acc = -0.8, acct = 1.0, elapsed = 30, eta = 90, probes = 3,

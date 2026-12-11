@@ -1120,41 +1120,39 @@ function UI:calScreen(m, static)
         row3a, row3b = { "--", C.white, nil }, { "--", C.white, nil }
         row3aLabel, row3bLabel = "MODE", "TARGET"
     end
-    -- Fullscreen layout mirroring fly(): horizon + calibration cards on the
-    -- right, detail line + progress bar where the compass was, props below.
+    -- Own layout, not a fly-screen copy: big title + progress bar and the
+    -- calibration data fill the main area; the props thrust bars from FLY
+    -- are kept at the bottom, where the tab bar was (render() skips the tab
+    -- bar while calibrating, which buys the extra room).
     local s = m.s
     local x0, y0 = 6, TOP + 5
-    local rx = x0 + HZ_W + 8
-    local cw = math.floor((W - rx - 6 - 6) / 2)
+    local py = D.H - 46
+    local cw = math.floor((W - 12 - 12) / 3)
     local cards = {
-        { "STATE", rx, y0 }, { "PROGRESS", rx + cw + 6, y0 },
-        { "ETA", rx, y0 + 39 }, { "ELAPSED", rx + cw + 6, y0 + 39 },
-        { row3aLabel, rx, y0 + 78 }, { row3bLabel, rx + cw + 6, y0 + 78 },
+        { "STATE", x0, y0 + 60 }, { "PROGRESS", x0 + cw + 6, y0 + 60 }, { "ETA", x0 + 2 * (cw + 6), y0 + 60 },
+        { "ELAPSED", x0, y0 + 99 }, { row3aLabel, x0 + cw + 6, y0 + 99 }, { row3bLabel, x0 + 2 * (cw + 6), y0 + 99 },
     }
-    local py = y0 + HZ_H + 22
     if static then
-        D.frame(x0 - 1, y0 - 1, HZ_W + 2, HZ_H + 2, C.line)
+        D.rect(0, TOP + 1, W, D.H - TOP - 1, C.bg) -- clear the fly screen incl. the tab bar strip
+        D.text(x0, y0, title, C.accent, C.bg, 2)
         for _, c in ipairs(cards) do card(c[2], c[3], cw, c[1]) end
         D.rect(x0 - 1, py - 4, W - 10, 1, C.line)
         D.text(x0, py, "PROPS", C.dim, C.bg)
     end
+    self:part("calbar", sig, function()
+        bar(x0, y0 + 18, W - 12, 12, frac, C.accent)
+        D.text(x0, y0 + 34, detail, C.text, C.bg)
+    end)
     if not s or not s.valid then
-        self:part("hz", "invalid", function()
-            D.rect(x0, y0, HZ_W, HZ_H, C.panel)
-            D.text(x0 + HZ_W / 2, y0 + HZ_H / 2 - 3, "NO TELEMETRY", C.bad, C.panel, 1, "c")
+        self:part("calnotele", "invalid", function()
+            D.text(x0, y0 + 46, "NO TELEMETRY", C.bad, C.bg)
         end)
-        return
+    else
+        self:part("calatt", string.format("%.0f/%.0f/%.0f/%.1f", s.pitch * 2, s.roll * 2, s.alt, s.vs), function()
+            D.text(x0, y0 + 46, string.format("PITCH %+d  ROLL %+d  ALT %.1fM  VS %+.1fM/S",
+                math.floor(s.pitch + 0.5), math.floor(s.roll + 0.5), s.alt, s.vs), C.dim, C.bg)
+        end)
     end
-    self:part("hz", string.format("%.0f/%.0f", s.pitch * 2, s.roll * 2), function()
-        D.blit(x0, y0, horizon(s.pitch, s.roll).rows)
-        local pr = string.format("P%+d^ R%+d^", math.floor(s.pitch + 0.5), math.floor(s.roll + 0.5))
-        D.rect(x0, y0 + HZ_H - 10, D.textW(pr) + 6, 10, C.panel)
-        D.text(x0 + 3, y0 + HZ_H - 9, pr, C.text, C.panel)
-    end)
-    self:part("caldetail", sig, function()
-        D.text(x0, y0 + HZ_H + 2, detail, C.accent, C.bg)
-        bar(x0, y0 + HZ_H + 10, W - 12, 7, frac, C.accent)
-    end)
     local vals = {
         { state, C.accent, nil },
         { string.format("%d%%", math.floor((frac or 0) * 100)), C.white, nil },
@@ -1243,9 +1241,16 @@ function UI:render(m)
         self.full = false
     end
     self:topBar(m)
-    self:tabBar(m)
+    if not calActive then self:tabBar(m) end -- no tab bar while calibrating: its space goes to the cal screen
     local fn = self[self.tab]
-    if calActive then self:calScreen(m, full) elseif fn then fn(self, m, full) end
+    if calActive then
+        self:calScreen(m, full)
+        -- chrome() registered tab hits on the entering-calibration full
+        -- redraw; drop them so taps in the removed tab strip do nothing
+        for i = #self.hits, 1, -1 do
+            if self.hits[i].action:match("^tab:") then table.remove(self.hits, i) end
+        end
+    elseif fn then fn(self, m, full) end
     self:updatePopup(m)
     D.finish()
 end

@@ -425,13 +425,13 @@ function Flight:terrainScan(s, dt)
     if not self.terrain then
         self:notify("OBSTACLE DETECTED")
         U.log("terrain: %s hit at %.0f m (%s)", bestKey, best, tostring(bestBlock))
-        self.terrain_tgt = s.alt + (t.climb or 30)
     end
     self.terrain = { key = bestKey, dist = best, block = bestBlock, react = react }
     if t.auto_climb == false then return nil end
-    if self.terrain_tgt and s.alt > self.terrain_tgt - 5 then
-        self.terrain_tgt = self.terrain_tgt + (t.climb or 30)
-    end
+    -- ratchet: the target always sits `climb` above the CURRENT altitude
+    -- while threatened, so the ship keeps climbing (never settles into the
+    -- slope) until the forward beams clear the obstacle
+    self.terrain_tgt = s.alt + (t.climb or 45)
     return self.terrain_tgt
 end
 
@@ -598,6 +598,11 @@ function Flight:update(dt, keys)
     if self.ap and cmd and self.phase == "flying" then
         local floor_alt = self:terrainScan(s, dt)
         if floor_alt and cmd.alt and floor_alt > cmd.alt then cmd.alt = floor_alt end
+        if self.terrain and not cmd.reverse then
+            -- brake to a stop while climbing: never fly into the slope
+            if self:feature("rear_reverse") then cmd.rear_rev, cmd.rear = true, 10
+            else cmd.rear = 0 end
+        end
     elseif self.ap then
         self:terrainScan(s, dt) -- keep self.terrain honest outside flying phases
     end

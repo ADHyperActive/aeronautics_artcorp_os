@@ -191,12 +191,14 @@ return {
     -- measuring clearance below the hull, never obstacles.
     -- No sensors fitted -> completely inert.
     terrain = {
-        react_s = 1.5,      -- s of travel at current speed = reaction zone
-        react_min = 60,     -- m: zone never smaller than this
-        react_max = 320,    -- m: zone never larger (sensor range is 400)
-        climb = 30,         -- m per step up while a threat persists
+        react_s = 3.0,      -- s of travel at current speed = reaction zone
+                             -- (climb spool + 45 m climb needs ~5-6 s)
+        react_min = 80,     -- m: zone never smaller than this
+        react_max = 380,    -- m: zone never larger (sensor range is 400)
+        climb = 45,         -- m above current altitude the target sits while
+                             -- threatened (ratchets up as the ship climbs)
         clear_hyst = 1.25,  -- threat clears only beyond react * this
-        auto_climb = true,  -- raise the AP target while threatened
+        auto_climb = true,  -- brake + raise the AP target while threatened
     },
 
     -- Speaker alarms (wizard-assigned speaker): flipped vehicle = 4 rings

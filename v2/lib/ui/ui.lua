@@ -603,7 +603,7 @@ function UI:auto(m, static)
     end
     self:part("approg", string.format("%.0f", (ap.progress or 0) * 200), function()
         D.text(6, y0 + 128, "PROGRESS", C.dim, C.bg)
-        bar(6, y0 + 139, W - 112, 8, ap.progress or 0, C.ap)
+        bar(6, y0 + 139, W - 212, 8, ap.progress or 0, C.ap) -- stops clear of the DISCOVERY/CANCEL buttons
         D.slot(64, y0 + 128, 40, string.format("%d%%", math.floor((ap.progress or 0) * 100)), C.text, C.bg)
     end)
 end
@@ -1235,10 +1235,15 @@ local TERRAIN_LABEL = {
 
 function UI:terrainPopup(m)
     local ter = m.fl and m.fl.terrain
-    if not ter then return end
+    if not ter then
+        if self.terShown then self.terShown = false self.full = true end -- repaint what it covered
+        return
+    end
+    self.terShown = true
     local W, H = D.W, D.H
-    local sig = ter.key .. "|" .. math.floor((ter.dist or 0) / 5) .. "|" .. tostring(ter.block or "")
-    self:part("terpop", sig, function()
+    -- drawn directly every frame (no part cache): retained tab parts repaint
+    -- whenever their values change, and a cached popup would be painted over
+    do
         local pw, ph = 252, 128
         local px, py = math.floor(W / 2 - pw / 2), math.floor(H / 2 - ph / 2)
         D.rect(px, py, pw, ph, C.bg)
@@ -1247,21 +1252,23 @@ function UI:terrainPopup(m)
         D.text(px + pw / 2, py + 8, "OBSTACLE", C.text, C.bg, 2, "c")
         D.text(px + pw / 2, py + 26, "DETECTED", C.text, C.bg, 2, "c")
         -- top-down ship glyph: hull nose-up, four ducted-fan rings at the sides
-        local gx, gy = px + 62, py + 84
-        D.rect(gx - 4, gy - 26, 8, 52, C.text)
-        D.rect(gx - 2, gy - 32, 4, 6, C.text)
+        local gx, gy = px + 56, py + 86
+        D.rect(gx - 6, gy - 32, 12, 64, C.text)   -- hull
+        D.rect(gx - 3, gy - 40, 6, 8, C.text)     -- bow
+        D.rect(gx - 6, gy + 32, 12, 5, C.dim)     -- stern
         for _, sx in ipairs({ -1, 1 }) do
             for _, sy in ipairs({ -1, 1 }) do
-                D.frame(gx + sx * 18 - 7, gy + sy * 16 - 7, 14, 14, C.dim)
+                D.frame(gx + sx * 24 - 9, gy + sy * 20 - 9, 18, 18, C.dim) -- fan rings
+                D.rect(gx + sx * 24 - 2, gy + sy * 20 - 2, 4, 4, C.dim)
             end
         end
-        -- obstacle ahead of the ship, offset by which sensor fired
+        -- obstacle ahead of the bow, offset by which sensor fired
         local lat = 0
-        if ter.key == "sensor_fwd_left" then lat = -20
-        elseif ter.key == "sensor_fwd_right" then lat = 20 end
-        local ox, oy = gx + lat, gy - 44
-        D.rect(ox - 5, oy - 5, 10, 10, C.bad)
-        local b = 10
+        if ter.key == "sensor_fwd_left" then lat = -24
+        elseif ter.key == "sensor_fwd_right" then lat = 24 end
+        local ox, oy = gx + lat, gy - 54
+        D.rect(ox - 6, oy - 6, 12, 12, C.bad)
+        local b = 13
         D.rect(ox - b, oy - b, 6, 2, C.bad) D.rect(ox - b, oy - b, 2, 6, C.bad)
         D.rect(ox + b - 6, oy - b, 6, 2, C.bad) D.rect(ox + b - 2, oy - b, 2, 6, C.bad)
         D.rect(ox - b, oy + b - 2, 6, 2, C.bad) D.rect(ox - b, oy + b - 6, 2, 6, C.bad)
@@ -1276,7 +1283,7 @@ function UI:terrainPopup(m)
         if tt and tt.auto_climb ~= false then
             D.text(tx, py + 104, "AUTO-CLIMB", C.accent, C.bg, 1)
         end
-    end)
+    end
 end
 
 function UI:render(m)

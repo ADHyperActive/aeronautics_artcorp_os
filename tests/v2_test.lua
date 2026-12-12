@@ -755,19 +755,19 @@ do
     local readings = {}
     local savedSensors = HW.opticalSensors
     HW.opticalSensors = function() return readings end
-    local s = { alt = 270, hspeed = 100 } -- reaction zone = 100*1.5+40 = 190 m
+    local s = { alt = 270, hspeed = 100 } -- reaction zone = 100*3+40 = 340 m
     local floor = fl:terrainScan(s, 0.05)
     check("terrain: no hit, no threat", fl.terrain == nil and floor == nil)
     readings = { sensor_fwd_left = { hit = true, distance = 120, block = "minecraft:stone" } }
     floor = fl:terrainScan(s, 0.05)
     check("terrain: fwd hit inside zone threatens", fl.terrain ~= nil and fl.terrain.key == "sensor_fwd_left",
         fl.terrain and fl.terrain.key)
-    check("terrain: auto-climb floor is one step up", floor ~= nil and math.abs(floor - 300) < 0.01, floor)
-    -- 210 m is beyond the 190 m zone but inside hyst 190*1.25 = 237.5 m
-    readings = { sensor_fwd_left = { hit = true, distance = 210, block = "minecraft:stone" } }
+    check("terrain: auto-climb floor is one climb-step up", floor ~= nil and math.abs(floor - 315) < 0.01, floor)
+    -- 380 m is beyond the 340 m zone but inside hyst 340*1.25 = 425 m
+    readings = { sensor_fwd_left = { hit = true, distance = 380, block = "minecraft:stone" } }
     fl:terrainScan(s, 0.05)
     check("terrain: hysteresis keeps the threat", fl.terrain ~= nil)
-    readings = { sensor_fwd_left = { hit = true, distance = 260, block = "minecraft:stone" } }
+    readings = { sensor_fwd_left = { hit = true, distance = 500, block = "minecraft:stone" } }
     floor = fl:terrainScan(s, 0.05)
     check("terrain: clears beyond hysteresis", fl.terrain == nil and floor == nil)
     -- down beams point straight down (altimeters): a hit below is ground

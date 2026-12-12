@@ -152,6 +152,10 @@ return {
         -- (15) and the speed plan only takes over to brake for arrival. A
         -- 40 m/s cap held the rear at 11-12 for the whole trip (v2.34).
         cruise_speed = 200,  -- m/s cap
+        discovery_speed = 20, -- m/s cap in CHUNK DISCOVERY mode: slow enough
+                             -- for chunks to load ahead of the ship
+        eta_accel = 2.5,     -- m/s^2 assumed acceleration for the ETA profile
+                             -- (the AP refines it from measured closing speed)
         hop_speed = 8,       -- m/s cap for hops
         creep_speed = 3,     -- m/s cap when creeping back after a miss
         cruise_brake = 0.6,  -- m/s^2 assumed when planning the stop (rear reverse;
@@ -196,11 +200,12 @@ return {
     },
 
     -- Speaker alarms (wizard-assigned speaker): flipped vehicle = 4 rings
-    -- per burst, obstacle = 3, urgent (rapid descent, or an engine that will
-    -- not start) = rings until the condition clears. The ringing runs on the
-    -- event-side alarm loop, never the control thread (see hw.lua).
+    -- per burst, obstacle = 3, stuck = 2, urgent (rapid descent, or an engine
+    -- that will not start) = rings until the condition clears. The ringing
+    -- runs on the event-side alarm loop, never the control thread (hw.lua).
     alarm = {
         descent_vs = -14, -- m/s: at/below this while flying (not landing) = urgent
+        stuck_after = 12, -- s of intended movement with <3 m travel = stuck
     },
 
     -- Calibration after RESET LEARNED VALUES: hover hands-off; the trims

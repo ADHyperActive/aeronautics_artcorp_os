@@ -307,6 +307,7 @@ end
 local ALARM_PATTERNS = {
     flipped = { rings = 4, gap = 0.28, rest = 1.6 },
     obstacle = { rings = 3, gap = 0.28, rest = 1.6 },
+    stuck = { rings = 2, gap = 0.28, rest = 1.6 },
     urgent = { rings = 0, gap = 0.32, rest = 0 }, -- 0 rings = forever
 }
 local alarmState = { kind = nil, count = 0, nextAt = 0 }

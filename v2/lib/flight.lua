@@ -435,6 +435,48 @@ function Flight:terrainScan(s, dt)
     return self.terrain_tgt
 end
 
+-- Stuck detection: the ship is TRYING to move (autopilot departing/cruising,
+-- or the pilot holding W/SPACE or a far altitude target) but has travelled
+-- <3 m in stuck_after seconds. Latches (alarm rings) until it has moved
+-- >5 m again. Stationary-by-design states (hover hold, AP stop/turn/align,
+-- parked, landing) never count as intent.
+function Flight:stuckIntent(s)
+    if self.ap then return self.ap.phase == "depart" or self.ap.phase == "cruise" end
+    if self.phase ~= "flying" then return false end
+    if pressed(self, "W") or pressed(self, "SPACE") then return true end
+    return math.abs((self.alt_target or s.alt) - s.alt) > 10
+end
+
+function Flight:stuckScan(s, dt)
+    local after = (self.t.alarm and self.t.alarm.stuck_after) or 12
+    if self.stuck_latched then
+        local L = self.stuck_latched
+        if U.hypot(s.x - L.x, s.z - L.z) > 5 or math.abs(s.alt - L.alt) > 5 then
+            self.stuck_latched = nil
+        end
+    end
+    if not self:stuckIntent(s) then
+        self.stuck_anchor = nil
+        return self.stuck_latched ~= nil
+    end
+    if not self.stuck_anchor then
+        self.stuck_anchor = { x = s.x, z = s.z, alt = s.alt, t = 0 }
+        return self.stuck_latched ~= nil
+    end
+    local a = self.stuck_anchor
+    if U.hypot(s.x - a.x, s.z - a.z) > 3 or math.abs(s.alt - a.alt) > 3 then
+        self.stuck_anchor = { x = s.x, z = s.z, alt = s.alt, t = 0 }
+        return self.stuck_latched ~= nil
+    end
+    a.t = a.t + dt
+    if a.t > after and not self.stuck_latched then
+        self.stuck_latched = { x = a.x, z = a.z, alt = a.alt }
+        self:notify("VEHICLE STUCK")
+        U.log("stuck: <3 m travel for %.0f s of intended movement at %.0f,%.0f,%.0f", a.t, s.x, s.z, s.alt)
+    end
+    return self.stuck_latched ~= nil
+end
+
 function Flight:update(dt, keys)
     self.prev, self.keys = self.keys, keys or {}
     local raw = self.hw.ship()
@@ -562,12 +604,15 @@ function Flight:update(dt, keys)
 
     -- speaker alarm condition (set only here; the ringing runs on the
     -- event-side alarm loop, never this control thread): rapid descent
-    -- outranks flipped, which outranks obstacle
+    -- outranks flipped, which outranks stuck, which outranks obstacle
+    local stuck = self:stuckScan(s, dt)
+    if self.ap then self.ap.stuck = stuck end
     if self.hw and self.hw.setAlarm then
         local kind
         local dvs = (self.t.alarm and self.t.alarm.descent_vs) or -14
         if self.phase == "flying" and s.vs <= dvs then kind = "urgent"
         elseif s.inverted then kind = "flipped"
+        elseif stuck then kind = "stuck"
         elseif self.terrain then kind = "obstacle" end
         self.hw.setAlarm(kind)
     end

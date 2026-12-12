@@ -557,7 +557,7 @@ local function tuneReset()
 end
 
 -- Pilot controls that would end, replace or land an ArtCorp summon.
-local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ctl:land"] = true, ["upd:open"] = true,
+local SUMMON_BLOCKED = { ["ap:cancel"] = true, ["ap:discovery"] = true, ["ctl:land"] = true, ["upd:open"] = true,
     ["ctl:estop"] = true, ["ctl:power"] = true, ["wp:fly"] = true }
 
 local function act(a)
@@ -630,6 +630,13 @@ local function act(a)
                 say(okw and ("ADDED " .. w.name) or ("ADD FAILED: " .. tostring(w)), okw and D.C.good or D.C.bad)
             end)
         if ok then say("TYPE ON THE KEYBOARD COMPUTER") else say(why, D.C.bad) end
+        return
+    end
+    if a == "ap:discovery" then
+        fl.discovery = not fl.discovery
+        if fl.ap then fl.ap.discovery = fl.discovery end
+        say("CHUNK DISCOVERY " .. (fl.discovery and "ON (SLOW FOR CHUNK LOADING)" or "OFF"))
+        app.ui:invalidate()
         return
     end
     if a == "ap:cancel" then

@@ -825,6 +825,11 @@ do
     HW.alarm(nil, 111)
     HW.alarm(nil, 112)
     check("alarm: silent once cleared", #rings == 12, #rings)
+    HW.alarm("stuck", 200)    -- ring 1
+    HW.alarm("stuck", 200.28) -- ring 2: burst of 2 complete
+    HW.alarm("stuck", 200.56) -- resting: nothing
+    check("alarm: stuck bursts of 2", #rings == 14, #rings)
+    HW.alarm(nil, 201)
     local r1 = rings[1]
     check("alarm: exact bell sound", r1 ~= nil and r1[1] == "minecraft:block.bell.use"
         and r1[2] == 1.0 and r1[3] == 1.0, r1 and table.concat(r1, ","))
@@ -845,6 +850,46 @@ do
     check("alarm wiring: rapid descent sets urgent", HW.alarmKind() == "urgent", HW.alarmKind())
     peripheral.wrap = savedWrap
     World.new() -- HW back on the world ship
+end
+
+-- 26. ETA profile, CHUNK DISCOVERY cap, stuck detection.
+do
+    local w = World.new():airborne(200, 0)
+    local fl = w.fl
+    fl.calib = nil
+    local ap = w:startAP({ name = "ETA", x = 0, z = -6000, heading = 0 })
+    ap.phase = "cruise"
+    ap.herr = 0
+    local s = { alt = 200, hspeed = 0, vx = 0, vz = 0 }
+    check("discovery: cap is cruise_speed when off", ap:etaCap() == 200, ap:etaCap())
+    ap.discovery = true
+    check("discovery: cap is discovery_speed when on", ap:etaCap() == 20, ap:etaCap())
+    local eta_disc = ap:planEta(s, ap.dist, 0, ap:etaCap())
+    ap.discovery = false
+    local eta_fast = ap:planEta(s, ap.dist, 0, ap:etaCap())
+    check("eta: standstill far away is profile-shaped, not dist/1",
+        eta_fast > 60 and eta_fast < 1200, eta_fast)
+    check("eta: discovery ETA is much longer", eta_disc > 250 and eta_disc > eta_fast,
+        string.format("%.0f vs %.0f", eta_disc, eta_fast))
+    local eta_brake = ap:planEta(s, 200, 100, ap:etaCap())
+    check("eta: braking into the waypoint is seconds", eta_brake > 0 and eta_brake < 8, eta_brake)
+    -- stuck detection on the same flight (AP cruising = intent to move)
+    fl.keys = {}
+    fl.stuck_latched, fl.stuck_anchor = nil, nil
+    local sp = { x = 0, z = 0, alt = 200 }
+    for _ = 1, 12 do fl:stuckScan(sp, 1) end
+    check("stuck: not yet at the threshold", fl.stuck_latched == nil)
+    fl:stuckScan(sp, 1) -- 12 s: not past stuck_after yet
+    check("stuck: still not past 12 s", fl.stuck_latched == nil)
+    local isStuck = fl:stuckScan(sp, 1) -- 13 s > stuck_after
+    check("stuck: latches after stuck_after with no travel", isStuck == true and fl.stuck_latched ~= nil)
+    sp.x = 10 -- moved >5 m from the latch point: clears
+    check("stuck: clears once moving again", fl:stuckScan(sp, 1) == false)
+    -- hands-off hover is stationary by design: never intent, never stuck
+    fl.ap = nil
+    fl.alt_target = 200
+    for _ = 1, 20 do fl:stuckScan(sp, 1) end
+    check("stuck: hands-off hover never latches", fl.stuck_latched == nil)
 end
 
 print(string.format("v2_test: %d passed, %d failed", passed, failed))

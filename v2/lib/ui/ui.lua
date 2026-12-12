@@ -549,6 +549,9 @@ function UI:auto(m, static)
             D.text(W / 2, y0 + 54, "PICK A WAYPOINT ON NAV AND PRESS FLY", C.dim, C.bg, 1, "c")
             if m.last_ap then D.text(W / 2, y0 + 70, m.last_ap, C.accent, C.bg, 1, "c") end
             self:button(W / 2 - 70, y0 + 92, 140, 26, "CHOOSE WAYPOINT", "tab:nav", "primary")
+            local disc = m.fl and m.fl.discovery
+            self:button(W / 2 - 100, y0 + 124, 200, 22, disc and "CHUNK DISCOVERY: ON" or "CHUNK DISCOVERY: OFF",
+                "ap:discovery", disc and "active" or "normal")
         end)
         return
     end
@@ -562,11 +565,15 @@ function UI:auto(m, static)
         D.rect(0, TOP + 1, W, D.H - TOP - TAB_H - 2, C.bg)
         D.text(6, y0, "EN ROUTE TO", C.dim, C.bg)
         for _, c in ipairs(cards) do card(c[2], c[3], cw, c[1]) end
+        local disc = m.fl and m.fl.discovery
+        self:button(W - 196, y0 + 128, 90, 22, disc and "DISCOVERY ON" or "DISCOVERY OFF",
+            "ap:discovery", disc and "active" or "normal")
         self:button(W - 96, y0 + 128, 90, 22, "CANCEL A/P", "ap:cancel", "danger")
         self:part("apname", "", function() end)
     end
-    self:part("apname", ap.name .. (ap.hop and "h" or ""), function()
-        D.slot(6, y0 + 10, W - 12, ap.name .. (ap.hop and "  (HOVER HOP)" or ""), C.white, C.bg, 2)
+    self:part("apname", ap.name .. (ap.hop and "h" or "") .. (ap.discovery and "d" or "") .. (ap.stuck and "s" or ""), function()
+        D.slot(6, y0 + 10, W - 12, ap.name .. (ap.hop and "  (HOVER HOP)" or "")
+            .. (ap.discovery and "  (CHUNK DISCOVERY)" or "") .. (ap.stuck and "  STUCK!" or ""), C.white, C.bg, 2)
     end)
     local cur = STEP_OF[ap.phase] or ap.phase
     self:part("steps", cur, function()

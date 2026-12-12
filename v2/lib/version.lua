@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.72", "DISCOVERY", "CHUNK DISCOVERY autopilot mode (20 m/s cruise cap for chunk loading, AUTO tab toggle), stuck detection with a 2-ring alarm (intended movement but <3 m travel for 12 s, latches until moving again), and a profile-based ETA (closing speed + measured acceleration + accel/cruise/brake shape) replacing dist/current-speed" },
     { "2.71", "DOWN BEAMS", "down optical beams are straight-down altimeters (a bearing mount cannot take a wired modem), so they no longer count as obstacles: only the four forward beams trigger the obstacle popup/auto-climb, and the nearest down reading is kept as ground clearance" },
     { "2.70", "ALARM SETUP", "installer now also merges the speaker role into a live atlas.lua (the v2.67 merge only carried the sensor roles, so updated ships still had no speaker step in the wizard)" },
     { "2.69", "ALARM", "speaker bell alarms on a wizard-assigned speaker (new skippable wizard step): flipped vehicle 4 rings a burst, obstacle 3, rapid descent / engine will not start rings until fixed; ringing runs on its own event-side loop so audio never stalls the control thread" },

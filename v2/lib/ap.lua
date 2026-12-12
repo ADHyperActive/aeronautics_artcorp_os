@@ -38,6 +38,8 @@ function AP.new(fl, wp)
     self.level_i = 0
     self.retries = 0
     self.dist = dist
+    self.discovery = fl.discovery == true -- CHUNK DISCOVERY: slow cruise cap
+    self.acc_est = fl.t.autopilot.eta_accel or 2.5 -- refined from measured closing accel
     self:planAltitude(fl)
     return self
 end
@@ -87,7 +89,59 @@ function AP:status()
         progress = U.clamp(1 - self.dist / self.start_dist, 0, 1),
         eta = self.eta, goal_alt = self.goal_alt, herr = self.herr,
         v_sp = self.v_sp, hop = self.hop, ceil = self.ceil,
+        discovery = self.discovery, stuck = self.stuck,
     }
+end
+
+-- Cruise speed cap for this run (retries creep slowest; CHUNK DISCOVERY
+-- mode caps everything at discovery_speed so chunks load ahead of the ship).
+function AP:etaCap()
+    local a = self.t.autopilot
+    local cap = (self.retries > 0) and a.creep_speed or (self.hop and a.hop_speed or a.cruise_speed)
+    if self.discovery then cap = math.min(cap, a.discovery_speed or 20) end
+    return cap
+end
+
+-- Seconds to cover `room` metres ending stopped, accelerating at A to the
+-- profile peak (capped), cruising, then braking at B to a stop -- the same
+-- shape the cruise speed plan flies. v0 = current closing speed.
+local function profileEta(room, v0, cap, A, B)
+    if room <= 0 then return 0 end
+    cap = math.max(cap or 20, 0.1)
+    v0 = math.max(v0 or 0, 0)
+    local vp = math.min(cap, math.sqrt(math.max((2 * A * B * room + B * v0 * v0) / (A + B), 0)))
+    if v0 >= vp then
+        local vend2 = v0 * v0 - 2 * B * room
+        if vend2 <= 0 then return 2 * room / math.max(v0, 0.1) end
+        return (v0 - math.sqrt(vend2)) / B
+    end
+    local d_acc = (vp * vp - v0 * v0) / (2 * A)
+    local d_brk = vp * vp / (2 * B)
+    return (vp - v0) / A + vp / B + math.max(room - d_acc - d_brk, 0) / cap
+end
+
+-- ETA to the waypoint stop point: the speed profile above (closing speed,
+-- not ground speed; accel refined from measurements) plus allowances for
+-- the climb/turn still ahead. Replaces dist/current-speed, which read an
+-- hour at standstill and a lie while braking.
+function AP:planEta(s, dist, v_app, cap)
+    local a = self.t.autopilot
+    if self.phase == "stop" or self.phase == "align" or self.phase == "land" then
+        return dist / math.max(v_app, 3)
+    end
+    local room = math.max(dist - (a.stop_margin or 2), 0)
+    local A = U.clamp(self.acc_est or a.eta_accel or 2.5, 0.8, 6)
+    local t = profileEta(room, v_app, cap, A, a.cruise_brake or 0.6)
+    local herr = math.abs(self.herr or 0)
+    if self.phase == "depart" then
+        t = t + math.max((self.goal_alt or s.alt) - s.alt, 0) / 4 -- climb at ~4 m/s
+        if herr > (a.heading_tol or 4) then t = t + herr / 15 + 2 end
+    elseif self.phase == "turn" then
+        t = t + herr / 15 + 2
+    elseif dist > (a.face_r or 40) and herr > (a.turn_limit or 45) then
+        t = t + herr / 15 + 2 -- will have to stop and turn first
+    end
+    return t
 end
 
 function AP:update(fl, s, dt)
@@ -136,7 +190,23 @@ function AP:update(fl, s, dt)
     local brg = U.bearing(dx, dz)
     local herr = U.wrap180(brg - s.heading)
     self.herr = herr
-    self.eta = dist / math.max(s.hspeed, 1)
+    -- ETA: closing speed toward the waypoint (not ground speed, which
+    -- includes sideways drift), a measured-acceleration estimate while
+    -- spooling up, and the flown speed profile (see planEta)
+    do
+        local cap0 = self:etaCap()
+        local v_app = 0
+        if dist > 1e-6 then v_app = ((s.vx or 0) * dx + (s.vz or 0) * dz) / dist end
+        v_app = math.max(v_app, 0)
+        if self.prev_vapp ~= nil and dt > 0 then
+            local acc = (v_app - self.prev_vapp) / dt
+            if acc > 0.1 and v_app < cap0 * 0.95 then
+                self.acc_est = U.clamp(U.lowpass(self.acc_est or cap0, acc, dt, 3), 0.8, 6)
+            end
+        end
+        self.prev_vapp = v_app
+        self.eta = self:planEta(s, dist, v_app, cap0)
+    end
 
     local df = dx * s.fwd_x + dz * s.fwd_z -- waypoint distance along the nose
 
@@ -216,7 +286,7 @@ function AP:update(fl, s, dt)
             return { alt = self.goal_alt, heading = brg, damp_u = 0 }
         end
         fl:setMode("cruise")
-        local cap = (self.retries > 0) and a.creep_speed or (self.hop and a.hop_speed or a.cruise_speed)
+        local cap = self:etaCap() -- incl. CHUNK DISCOVERY cap when active
         local room = math.max(df, 0) - a.stop_margin
         local v_sp = math.min(cap, U.brakeSpeed(room, a.cruise_brake))
         -- (no other speed limit: the speed only drops for the approach. A

@@ -198,6 +198,9 @@ return {
         climb = 45,         -- m above current altitude the target sits while
                              -- threatened (ratchets up as the ship climbs)
         clear_hyst = 1.25,  -- threat clears only beyond react * this
+        mem_clear = 15,     -- m above a remembered obstacle's top to hold
+        mem_radius = 400,   -- m: obstacle memory fades beyond this range
+        mem_expire = 120,   -- s: obstacle memory lifetime
         auto_climb = true,  -- brake + raise the AP target while threatened
     },
 

@@ -376,13 +376,18 @@ function Ctl:allocate(dt, lift, dp, dr, fwd, yaw, moment_sign)
 
     -- High side: shift the mean down (up to `reserve`), then shrink the
     -- differential. Low side mirrors it. Altitude takes the small hit,
-    -- attitude keeps its authority.
+    -- attitude keeps its authority. The reserve GROWS with the differential
+    -- demand (up to 6): a fixed 2 meant a saturated climb pinned every prop
+    -- at 15 with zero attitude authority left (the obstacle-climb wedge).
+    local dem = 0
+    for _, p in ipairs(PROPS) do dem = math.max(dem, math.abs(d[p])) end
+    local reserve = U.clamp(math.max(a.reserve or 2, dem * 0.5), 2, 6)
     local sat = 0
     local over = -math.huge
     for _, p in ipairs(PROPS) do over = math.max(over, lift + d[p] - 15 * c[p]) end
     if over > 0 then
         sat = 1
-        lift = lift - math.min(over, a.reserve)
+        lift = lift - math.min(over, reserve)
         local k = 1
         for _, p in ipairs(PROPS) do
             if d[p] > 0 then
@@ -396,7 +401,7 @@ function Ctl:allocate(dt, lift, dp, dr, fwd, yaw, moment_sign)
     for _, p in ipairs(PROPS) do under = math.min(under, lift + d[p]) end
     if under < 0 then
         sat = -1
-        lift = lift + math.min(-under, a.reserve)
+        lift = lift + math.min(-under, reserve)
         local k = 1
         for _, p in ipairs(PROPS) do
             if d[p] < 0 and lift + d[p] < 0 then k = math.min(k, math.max(lift, 0) / -d[p]) end

@@ -755,7 +755,7 @@ do
     local readings = {}
     local savedSensors = HW.opticalSensors
     HW.opticalSensors = function() return readings end
-    local s = { alt = 270, hspeed = 100 } -- reaction zone = 100*3+40 = 340 m
+    local s = { alt = 270, hspeed = 100, x = 0, z = 0, fwd_x = 1, fwd_z = 0 } -- reaction zone = 100*3+40 = 340 m
     local floor = fl:terrainScan(s, 0.05)
     check("terrain: no hit, no threat", fl.terrain == nil and floor == nil)
     readings = { sensor_fwd_left = { hit = true, distance = 120, block = "minecraft:stone" } }
@@ -769,7 +769,13 @@ do
     check("terrain: hysteresis keeps the threat", fl.terrain ~= nil)
     readings = { sensor_fwd_left = { hit = true, distance = 500, block = "minecraft:stone" } }
     floor = fl:terrainScan(s, 0.05)
-    check("terrain: clears beyond hysteresis", fl.terrain == nil and floor == nil)
+    -- beam clear at 500 m, but the obstacle is remembered: floor holds at top+15
+    check("terrain: memory holds floor after beam clears", fl.terrain ~= nil and fl.terrain.memory == true
+        and floor ~= nil and math.abs(floor - 285) < 0.01, floor)
+    -- nose past the remembered point (400 m along, point ~77 m behind): forgotten
+    local past = { alt = 285, hspeed = 100, x = 400, z = 0, fwd_x = 1, fwd_z = 0 }
+    floor = fl:terrainScan(past, 0.05)
+    check("terrain: memory forgotten once passed", fl.terrain == nil and floor == nil and fl.obstacle_mem == nil)
     -- down beams point straight down (altimeters): a hit below is ground
     -- clearance, never an obstacle, at any altitude
     readings = { sensor_down_front = { hit = true, distance = 80, block = "minecraft:dirt" },
@@ -782,7 +788,7 @@ do
     check("terrain: fwd hit threatens again after down-only readings",
         fl.terrain ~= nil and fl.terrain.key == "sensor_fwd_top", fl.terrain and fl.terrain.key)
     local step1 = fl.terrain_tgt
-    fl:terrainScan({ alt = step1 - 2, hspeed = 100 }, 0.05)
+    fl:terrainScan({ alt = step1 - 2, hspeed = 100, x = 0, z = 0, fwd_x = 1, fwd_z = 0 }, 0.05)
     check("terrain: reaching the step raises another",
         fl.terrain_tgt ~= nil and fl.terrain_tgt > step1, tostring(fl.terrain_tgt))
     fl.ap = nil
@@ -890,6 +896,32 @@ do
     fl.alt_target = 200
     for _ = 1, 20 do fl:stuckScan(sp, 1) end
     check("stuck: hands-off hover never latches", fl.stuck_latched == nil)
+    -- unflip: never declares upright while still sideways; exits once settled
+    fl.phase = "unflip"
+    fl.unflip = { t = 0 }
+    local es = fl.est.s
+    es.up_y, es.pitch, es.roll, es.pitch_rate, es.roll_rate, es.heading, es.alt = 0.2, -80, 10, 0, 0, 0, 200
+    local ucmd = fl:unflipCmd(0.05)
+    check("unflip: sideways is not upright", ucmd ~= nil and ucmd.reverse == true and fl.phase == "unflip")
+    es.up_y, es.pitch, es.roll = 0.95, 5, 5
+    fl:unflipCmd(0.25)
+    fl:unflipCmd(0.25)
+    check("unflip: not settled yet at 0.5 s", fl.phase == "unflip")
+    fl:unflipCmd(0.25)
+    check("unflip: exits once settled upright", fl.phase == "flying")
+    -- allocator: a saturated lift demand keeps differential authority
+    -- (dynamic reserve shifts the mean instead of shrinking dp/dr to zero)
+    local ctl = fl.ctl
+    ctl.prev_out = nil
+    local out = ctl:allocate(0.05, 15, 4.7, 4.7, 0, 0, 1)
+    local lo, hi = 15, 0
+    for _, p in ipairs({ "FL", "FR", "RL", "RR" }) do
+        lo = math.min(lo, out[p]) hi = math.max(hi, out[p])
+    end
+    check("allocate: saturated lift keeps differential authority", hi - lo > 4,
+        string.format("%.1f..%.1f", lo, hi))
+    -- (attitude-integrator saturation gates were tried here and reverted:
+    -- they froze trim learning; the output-pin anti-windup already exists)
 end
 
 print(string.format("v2_test: %d passed, %d failed", passed, failed))

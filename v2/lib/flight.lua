@@ -370,12 +370,31 @@ end
 function Flight:unflipCmd(dt)
     local s, u = self.est.s, self.unflip
     u.t = u.t + dt
-    if s.up_y > 0.05 or u.t > self.t.unflip.timeout then
+    -- genuinely upright: up vector near world up, attitude small, not still
+    -- rotating, sustained briefly. (The old up_y > 0.05 exit declared victory
+    -- at ~87 deg -- still sideways -- then normal lift drove it sideways.)
+    if s.up_y >= 0.85 and math.abs(s.pitch or 99) <= 30 and math.abs(s.roll or 99) <= 30
+        and math.abs(s.pitch_rate or 99) < 40 and math.abs(s.roll_rate or 99) < 40 then
+        u.settle = (u.settle or 0) + dt
+    else
+        u.settle = 0
+    end
+    local done = u.settle > 0.5
+    local timedOut = false
+    if u.t > self.t.unflip.timeout then
+        if s.up_y > 0.5 and not done then
+            done, timedOut = true, true -- mostly upright: good enough to hand back
+        else
+            u.t = 0 -- still tilted: keep flipping, never fake upright
+            U.log("unflip: still tilted (up_y=%.2f), continuing", s.up_y or 0)
+        end
+    end
+    if done then
         self.unflip = nil
         self.phase = "flying"
         self:holdHere()
         self.ctl:softReset()
-        self:notify(u.t > self.t.unflip.timeout and "UNFLIP TIMED OUT" or "UPRIGHT AGAIN")
+        self:notify(timedOut and "UNFLIP TIMED OUT" or "UPRIGHT AGAIN")
         return nil
     end
     return { alt = s.alt + 3, heading = s.heading, reverse = true }
@@ -393,10 +412,12 @@ end
 -- sensors are assigned/readable.
 function Flight:terrainScan(s, dt)
     local t = self.t.terrain
-    if not t or not self.ap or self.phase ~= "flying" then
+    if not t or not self.ap or self.phase ~= "flying"
+        or self.ap.phase == "stop" or self.ap.phase == "align" or self.ap.phase == "land" then
         self.terrain = nil
         self.terrain_tgt = nil
         self.clearance = nil
+        self.obstacle_mem = nil -- arrived / handed back: forget it
         return nil
     end
     local hw = self.hw
@@ -419,12 +440,42 @@ function Flight:terrainScan(s, dt)
     self.clearance = clearance -- nearest straight-down beam: height above ground below
     if not best then
         self.terrain = nil
+        -- obstacle memory: the beam passing the top does not mean the
+        -- obstacle is gone -- hold its floor until the ship has actually
+        -- passed the remembered point (or left its area, or it expires)
+        local mem = self.obstacle_mem
+        if mem and t.auto_climb ~= false then
+            mem.t = (mem.t or 0) + dt
+            local fx, fz = s.fwd_x or 1, s.fwd_z or 0
+            local along = (mem.x - (s.x or 0)) * fx + (mem.z - (s.z or 0)) * fz
+            local distm = U.hypot(mem.x - (s.x or 0), mem.z - (s.z or 0))
+            if along < -60 or distm > (t.mem_radius or 400) or mem.t > (t.mem_expire or 120) then
+                self.obstacle_mem = nil
+            else
+                self.terrain = { key = mem.key, dist = distm, block = mem.block, react = react, memory = true }
+                self.terrain_tgt = mem.top + (t.mem_clear or 15)
+                return self.terrain_tgt
+            end
+        end
         self.terrain_tgt = nil
         return nil
     end
     if not self.terrain then
         self:notify("OBSTACLE DETECTED")
         U.log("terrain: %s hit at %.0f m (%s)", bestKey, best, tostring(bestBlock))
+    end
+    -- remember where it is (approx: ahead along the nose) and how high the
+    -- floor must stay ({top} = highest altitude at which a beam still hit it)
+    do
+        local fx, fz = s.fwd_x or 1, s.fwd_z or 0
+        local mx, mz = (s.x or 0) + fx * best * 0.85, (s.z or 0) + fz * best * 0.85
+        local mem = self.obstacle_mem
+        if not mem or U.hypot(mx - mem.x, mz - mem.z) > 60 then
+            mem = { x = mx, z = mz, top = s.alt, key = bestKey, block = bestBlock, t = 0 }
+            self.obstacle_mem = mem
+        end
+        mem.top = math.max(mem.top, s.alt)
+        mem.key, mem.block, mem.t = bestKey, bestBlock, 0
     end
     self.terrain = { key = bestKey, dist = best, block = bestBlock, react = react }
     if t.auto_climb == false then return nil end
@@ -730,12 +781,21 @@ function Flight:run(cmd, dt)
         dp = U.clamp(a.kp * 3 * -s.pitch - a.kd * s.pitch_rate, -drive, drive)
         -- the rotation matters more than height here: leave room for it
         lift = math.min(lift, 15 - drive - 1)
+        -- near-horizontal: thrust points sideways, not up -- keep it to hover
+        if math.abs(s.up_y or 1) < 0.3 then lift = math.min(lift, ctl.hover or 6) end
     end
 
     if s.inverted and not cmd.reverse then
         -- upside down with normal lift = thrust toward the ground: cut it
         -- until the unflip takes over (fall at g, not 2 g)
         lift, dp, dr, fwd, yaw = 0, 0, 0, 0, 0
+    end
+    -- stability priority: badly tilted, altitude is secondary. Cap lift near
+    -- hover so allocation keeps differential authority (props pinned at 15
+    -- all round = zero attitude control, the obstacle-climb wedge)
+    if not cmd.reverse then
+        local tilt = math.deg(math.acos(U.clamp(s.up_y or 1, -1, 1)))
+        if tilt > 45 then lift = math.min(lift, (ctl.hover or 6) + 2) end
     end
     local out = ctl:allocate(dt, lift, dp, dr, fwd, yaw, cmd.reverse and -1 or 1)
     -- until the air has been measured, the model starts from the hover

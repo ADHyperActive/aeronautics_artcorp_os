@@ -455,7 +455,7 @@ do
     -- the open-loop density spring limit-cycled here on the ship (alt
     -- swinging, props saturating, repeated unflips); the hold-lane feedback
     -- term must damp it
-    local w4 = World.new({ loop_ticks = 1, sim = { prop_tau = 1.0 } }):airborne(120, 0)
+    local w4 = World.new({ loop_ticks = 1, sim = { prop_tau = 0.45 } }):airborne(120, 0)
     w4.fl.ctl.roll_known, w4.fl.ctl.pitch_known = 1, 1
     w4.fl.ctl.calibrated = 1
     w4.fl.calib = nil

@@ -874,7 +874,7 @@ function Flight:boot(where, gear)
     -- hover feed-forward from the ship's mass (see Ctl:calcHover): fresh every
     -- boot, so cargo changes are picked up; learnHover refines it in flight.
     local calc = self.ctl:calcHover(s.mass)
-    if calc then
+    if calc and type(self.t.manual_hover) ~= "number" then -- a manual HOVER step (main.lua) wins over the calculation
         local base = self.t.ship.hover_throttle or 6
         local clamped = U.clamp(calc, base * 0.6, base * 1.5)
         self.ctl.hover = clamped

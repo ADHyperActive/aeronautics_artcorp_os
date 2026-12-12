@@ -787,5 +787,61 @@ do
     HW.opticalSensors = savedSensors
 end
 
+-- 25. Speaker alarm: flipped bursts of 4 rings, obstacle bursts of 3, urgent
+--     rings on until cleared -- all the exact bell sound; the flight loop
+--     only sets the condition (ringing is HW.alarmTick's job, off-thread).
+do
+    local rings = {}
+    local savedWrap = peripheral.wrap
+    peripheral.wrap = function()
+        return { playSound = function(sound, vol, pitch)
+            rings[#rings + 1] = { sound, vol, pitch } return true
+        end }
+    end
+    HW.init({ peripherals = { speaker = "spk_0" } })
+    HW.connect()
+    HW.alarm("flipped", 100)    -- ring 1 immediately
+    HW.alarm("flipped", 100.10) -- inside the 0.28 s gap: nothing
+    HW.alarm("flipped", 100.28) -- ring 2
+    HW.alarm("flipped", 100.56) -- ring 3
+    HW.alarm("flipped", 100.84) -- ring 4: burst complete
+    HW.alarm("flipped", 101.50) -- resting 1.6 s: nothing
+    check("alarm: flipped bursts of 4 then rests", #rings == 4, #rings)
+    HW.alarm("flipped", 102.50) -- rest over: a new burst starts
+    check("alarm: flipped repeats after the rest", #rings == 5, #rings)
+    HW.alarm("obstacle", 103)   -- condition change rings at once
+    HW.alarm("obstacle", 103.28)
+    HW.alarm("obstacle", 103.56)
+    check("alarm: obstacle bursts of 3", #rings == 8, #rings)
+    HW.alarm("urgent", 104)
+    HW.alarm("urgent", 104.32)
+    HW.alarm("urgent", 105)
+    HW.alarm("urgent", 110)
+    check("alarm: urgent rings on and on", #rings == 12, #rings)
+    HW.alarm(nil, 111)
+    HW.alarm(nil, 112)
+    check("alarm: silent once cleared", #rings == 12, #rings)
+    local r1 = rings[1]
+    check("alarm: exact bell sound", r1 ~= nil and r1[1] == "minecraft:block.bell.use"
+        and r1[2] == 1.0 and r1[3] == 1.0, r1 and table.concat(r1, ","))
+
+    -- flight wiring: an inverted hull sets flipped; a fast sink sets urgent
+    local wf = World.new():airborne(150, 0)
+    wf.sim.q = Sim.quatFromHeading(0, 0, 175) -- upside down (airborne() resets level)
+    wf.sim.history = {}
+    HW.init({ peripherals = { speaker = "spk_0" } })
+    HW.connect()
+    wf:run(1)
+    check("alarm wiring: inverted hull sets flipped", HW.alarmKind() == "flipped", HW.alarmKind())
+    local wd = World.new():airborne(150, 0)
+    wd.sim.vel.y = -20
+    HW.init({ peripherals = { speaker = "spk_0" } })
+    HW.connect()
+    wd:run(1)
+    check("alarm wiring: rapid descent sets urgent", HW.alarmKind() == "urgent", HW.alarmKind())
+    peripheral.wrap = savedWrap
+    World.new() -- HW back on the world ship
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

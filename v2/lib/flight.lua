@@ -555,6 +555,18 @@ function Flight:update(dt, keys)
         self:terrainScan(s, dt) -- keep self.terrain honest outside flying phases
     end
 
+    -- speaker alarm condition (set only here; the ringing runs on the
+    -- event-side alarm loop, never this control thread): rapid descent
+    -- outranks flipped, which outranks obstacle
+    if self.hw and self.hw.setAlarm then
+        local kind
+        local dvs = (self.t.alarm and self.t.alarm.descent_vs) or -14
+        if self.phase == "flying" and s.vs <= dvs then kind = "urgent"
+        elseif s.inverted then kind = "flipped"
+        elseif self.terrain then kind = "obstacle" end
+        self.hw.setAlarm(kind)
+    end
+
     if self.phase == "flying" or self.phase == "landing" or self.phase == "unflip" then
         self:run(cmd or { alt = s.alt, heading = s.heading }, dt)
     else

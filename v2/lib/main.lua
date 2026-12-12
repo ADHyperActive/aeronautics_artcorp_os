@@ -158,17 +158,22 @@ local function bootTick(dt)
     if e.sense_side and not app.boot_sense_ok and app.boot_t >= clutch then
         if HW.engineRunning() then
             app.boot_sense_ok = true
+            app.boot_failed = nil
             U.log("engine sense: on, engaging clutch")
         elseif start > 0 then
+            app.boot_failed = true
             U.log("engine sense: off after spool wait, retrying starter")
             say("ENGINE NOT RUNNING: RETRYING STARTER", D.C.warn)
             app.boot_t = 0
         elseif not app.boot_sense_warned then
             app.boot_sense_warned = true
+            app.boot_failed = true
             U.log("engine sense: off, waiting for the engine (no auto starter)")
             say("WAITING FOR ENGINE", D.C.warn)
         end
     end
+    -- engine-start alarm: rings on the alarm loop until the sense link comes on
+    HW.setAlarm(app.boot_failed and not app.boot_sense_ok and "urgent" or nil)
     HW.cutAll()
     HW.setStarter(app.boot_t < start)
     HW.setClutch(app.boot_t >= clutch and (not e.sense_side or app.boot_sense_ok))
@@ -1330,6 +1335,18 @@ function Main.run(opts)
         end
     end
 
+    -- speaker ringing lives here, off the control thread: the control loop
+    -- only sets the alarm condition (HW.setAlarm), this loop ticks the
+    -- pattern and calls playSound every 50 ms
+    local function alarmLoop()
+        while running do
+            HW.alarmTick()
+            local t = os.startTimer(0.05)
+            local e, id
+            repeat e, id = os.pullEventRaw("timer") until id == t or not running
+        end
+    end
+
     local function eventLoop()
         while running do
             local ev = { os.pullEventRaw() }
@@ -1384,7 +1401,7 @@ function Main.run(opts)
         end
     end
 
-    parallel.waitForAny(eventLoop, controlLoop, screenLoop)
+    parallel.waitForAny(eventLoop, controlLoop, screenLoop, alarmLoop)
     saveLearned(app.fl.ctl)
     D.shutdown()
     U.bbFlush(os.clock())

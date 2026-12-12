@@ -193,6 +193,14 @@ return {
         auto_climb = true,  -- raise the AP target while threatened
     },
 
+    -- Speaker alarms (wizard-assigned speaker): flipped vehicle = 4 rings
+    -- per burst, obstacle = 3, urgent (rapid descent, or an engine that will
+    -- not start) = rings until the condition clears. The ringing runs on the
+    -- event-side alarm loop, never the control thread (see hw.lua).
+    alarm = {
+        descent_vs = -14, -- m/s: at/below this while flying (not landing) = urgent
+    },
+
     -- Calibration after RESET LEARNED VALUES: hover hands-off; the trims
     -- learn at their normal rate, then freeze once none moved more than
     -- trim_tol for `window` s (after at least min_time s) with the hull level.

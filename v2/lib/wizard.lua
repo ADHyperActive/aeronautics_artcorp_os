@@ -88,7 +88,7 @@ function Wiz.steps(ship)
     local steps, seen = {}, {}
     for key, name in pairs(ship.peripherals or {}) do
         if type(name) == "string" and name ~= "" and key ~= "printer" and key ~= "kbd_computer" then
-            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key }
+            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key, skippable = key == "speaker" }
             seen[key] = true
         end
     end
@@ -100,7 +100,7 @@ function Wiz.steps(ship)
     for _, key in ipairs(ship.optional_peripherals or {}) do
         if not seen[key] and key ~= "printer" then
             seen[key] = true
-            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true }
+            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true, skippable = key == "speaker" }
         end
     end
     return steps
@@ -114,7 +114,14 @@ function Wiz.compatible(ship, saved)
         return false, "config v" .. tostring(saved.config_version) .. " -> v" .. tostring(ship.version)
     end
     for _, st in ipairs(Wiz.steps(ship)) do
-        if type(saved[st.key]) ~= "string" or saved[st.key] == "" then return false, "missing " .. st.key end
+        local v = saved[st.key]
+        -- skippable roles (speaker): a saved empty string is the recorded
+        -- "none fitted" skip and satisfies the step, so boot never blocks
+        if st.skippable then
+            if type(v) ~= "string" then return false, "missing " .. st.key end
+        elseif type(v) ~= "string" or v == "" then
+            return false, "missing " .. st.key
+        end
     end
     return true, "ok"
 end
@@ -426,6 +433,9 @@ function Wiz.run(root, opts)
             for k = 2, #d do p[#p + 1] = { { string.rep(" ", #head + 1) .. d[k], col.accent } } end
             p[#p + 1] = { { "  (", col.dim }, { st.target, col.name }, { " in config/" .. slot .. ".lua)", col.dim } }
             p[#p + 1] = { { " Plug in this device's modem, then right-click it.", col.text } }
+            if st.skippable then
+                p[#p + 1] = { { " Press S to skip (alarm silent until a speaker is assigned).", col.dim } }
+            end
             if note then
                 for _, l in ipairs(wrap(note[1], W - 2)) do p[#p + 1] = { { " " .. l, note[2] } } end
             end
@@ -443,13 +453,21 @@ function Wiz.run(root, opts)
                         or (a .. " is a modem on the computer: ignored"), col.dim }
                     screen(rowIndex[st.key], prompt())
                 end
+            elseif e == "key" and st.skippable then
+                local k = keys and keys.getName and keys.getName(a)
+                if k == "s" or (keys and a == keys.s) then
+                    assign[st.key] = ""
+                    st.name, st.type, st.odd, st.skipped = "(none)", nil, false, true
+                    U.log("wizard: %s skipped (none fitted)", st.key)
+                    break
+                end
             elseif e == "timer" and a == hint_timer then
                 note = { "No new device yet - modem must be adjacent to the computer and right-clicked.", col.warn }
                 screen(rowIndex[st.key], prompt())
             end
         end
         if os.cancelTimer then pcall(os.cancelTimer, hint_timer) end
-        take(st, got)
+        if got then take(st, got) end -- nil = skipped via S (assign already set)
     end
 
     -- 4. printer (flight reports): pinned if one is on the network or

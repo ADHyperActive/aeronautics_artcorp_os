@@ -190,7 +190,9 @@ return {
     -- The sensor_* roles are the seven Simulated optical sensors (4 forward
     -- hull points + 3 downward beams); the boot wizard asks only for roles
     -- with no saved assignment, so fitted sensors get modems one at a time.
+    -- "speaker" is the alarm bell: a skippable wizard step (S = none fitted),
+    -- so boot never blocks on it.
     optional_peripherals = { "aux_relay", "engine_relay",
         "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top", "sensor_fwd_bottom",
-        "sensor_down_front", "sensor_down_left", "sensor_down_right" },
+        "sensor_down_front", "sensor_down_left", "sensor_down_right", "speaker" },
 }

@@ -295,6 +295,60 @@ function HW.opticalSensors()
     return out
 end
 
+-- ------------------------------------------------------------- speaker alarm
+--
+-- Patterned bell rings via the wizard-assigned speaker peripheral
+-- (dev.speaker, role "speaker"; silent no-op when none is assigned):
+--   flipped   4 rings, rest, repeat     obstacle  3 rings, rest, repeat
+--   urgent    rings on and on (rapid descent / engine will not start)
+--                 until the condition clears
+-- Call every control tick with the current condition (or nil); `now` is
+-- os.clock() seconds and injectable for tests.
+local ALARM_PATTERNS = {
+    flipped = { rings = 4, gap = 0.28, rest = 1.6 },
+    obstacle = { rings = 3, gap = 0.28, rest = 1.6 },
+    urgent = { rings = 0, gap = 0.32, rest = 0 }, -- 0 rings = forever
+}
+local alarmState = { kind = nil, count = 0, nextAt = 0 }
+
+-- The control loop only SETS the condition (no peripheral call, so audio
+-- can never stall it); the ringing itself happens in HW.alarmTick, driven
+-- by the event-side alarm loop in main.lua. (playSound is a bare
+-- @LuaFunction -- not mainThread -- so even a direct call would not yield;
+-- the split keeps it that way regardless.)
+function HW.setAlarm(kind, now)
+    if kind ~= alarmState.kind then
+        alarmState.kind, alarmState.count = kind, 0
+        alarmState.nextAt = now or os.clock()
+    end
+end
+
+function HW.alarmTick(now)
+    local kind = alarmState.kind
+    if not kind then return end
+    local d = dev.speaker
+    if not d or type(d.playSound) ~= "function" then return end
+    now = now or os.clock()
+    if now < alarmState.nextAt then return end
+    pcall(d.playSound, "minecraft:block.bell.use", 1.0, 1.0)
+    local p = ALARM_PATTERNS[kind]
+    alarmState.count = alarmState.count + 1
+    if p.rings > 0 and alarmState.count >= p.rings then
+        alarmState.count = 0
+        alarmState.nextAt = now + p.rest
+    else
+        alarmState.nextAt = now + p.gap
+    end
+end
+
+function HW.alarmKind() return alarmState.kind end
+
+-- Set + tick in one call (tests; anything not on the control thread).
+function HW.alarm(kind, now)
+    HW.setAlarm(kind, now)
+    HW.alarmTick(now)
+end
+
 -- ---------------------------------------------------------------- Sable
 
 local function quatParts(q)

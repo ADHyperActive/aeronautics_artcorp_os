@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.70", "ALARM SETUP", "installer now also merges the speaker role into a live atlas.lua (the v2.67 merge only carried the sensor roles, so updated ships still had no speaker step in the wizard)" },
     { "2.69", "ALARM", "speaker bell alarms on a wizard-assigned speaker (new skippable wizard step): flipped vehicle 4 rings a burst, obstacle 3, rapid descent / engine will not start rings until fixed; ringing runs on its own event-side loop so audio never stalls the control thread" },
     { "2.68", "OBSTACLE", "autopilot terrain look-ahead: an optical sensor hitting inside the speed-scaled reaction zone pops an EyeSight-style OBSTACLE DETECTED panel (top-down ship glyph, detecting sensor bracketed, distance and block) and auto-climbs a step at a time until the beam clears; inert until sensors are fitted" },
     { "2.67", "SENSOR SETUP", "installer merges the optical-sensor roles into a live atlas.lua instead of preserving it untouched, so existing ships finally get sensor setup in the wizard (v2.66 updated the wizard but kept the old atlas, which had no sensor roles)" },

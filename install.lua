@@ -66,21 +66,23 @@ end
 -- config/atlas.lua is the ship config (relay roles and faces) from the repo.
 -- Once the setup wizard has named this computer's peripherals for it
 -- (config/assignments_atlas.lua exists) it is the live config, maybe with
--- its own edits: never overwrite it -- except MERGING the optical-sensor
--- roles into optional_peripherals (v2.66+): a preserved atlas predates
--- them and the wizard would never offer sensor setup without them.
-local SENSOR_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
-    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right" }
+-- its own edits: never overwrite it -- except MERGING newer optional roles
+-- into optional_peripherals (optical sensors v2.66+, speaker v2.69+): a
+-- preserved atlas predates them and the wizard would never offer their
+-- setup steps without them.
+local MERGE_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
+    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right",
+    "speaker" }
 
 local function isLiveConfig(path)
     return path == "config/atlas.lua" and fs.exists("config/assignments_atlas.lua")
 end
 
--- The local atlas text with any missing sensor roles inserted into its
+-- The local atlas text with any missing merge roles inserted into its
 -- optional_peripherals list, or nil when nothing is missing (keep as is).
-local function mergeSensorRoles(localText)
+local function mergeOptionalRoles(localText)
     local missing = {}
-    for _, k in ipairs(SENSOR_ROLES) do
+    for _, k in ipairs(MERGE_ROLES) do
         if not localText:find('"' .. k .. '"', 1, true) then missing[#missing + 1] = '"' .. k .. '"' end
     end
     if #missing == 0 then return nil end
@@ -97,7 +99,7 @@ print("=============================")
 print("")
 print("This will install the following files:")
 for _, f in ipairs(files) do
-    local note = isLiveConfig(f[2]) and "  (live ship config: sensor roles merged in)" or ""
+    local note = isLiveConfig(f[2]) and "  (live ship config: new roles merged in)" or ""
     if f[1] ~= f[2] then note = " (from " .. f[1] .. ")" .. note end
     print("  " .. f[2] .. note)
 end
@@ -187,7 +189,7 @@ for _, pair in ipairs(files) do
                     local lf = fs.open(filepath, "r")
                     local localText = lf and lf.readAll() or nil
                     if lf then lf.close() end
-                    local merged = localText and mergeSensorRoles(localText)
+                    local merged = localText and mergeOptionalRoles(localText)
                     if merged then downloaded[filepath] = merged end
                 else
                     downloaded[filepath] = content

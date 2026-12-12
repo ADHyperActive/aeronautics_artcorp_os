@@ -12,10 +12,12 @@
 local REF = "9be1924faa16d7e67e9c180176ffe4eac3249ad2"
 local BASE_URL = "https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/" .. REF
 
--- { repo path, path on the computer }. The launcher (boot.lua) becomes
--- `startup`: the ship boots straight into the flight OS after install.
+-- { repo path, path on the computer }. startup.lua is the thin wrapper the
+-- ship boots: it runs bridge.lua and aeronautics_artcorp_os.lua (boot.lua
+-- from the repo) side by side.
 local files = {
-    { "boot.lua", "startup" },
+    { "startup.lua", "startup" },
+    { "boot.lua", "aeronautics_artcorp_os.lua" },
     { "config/atlas.lua", "config/atlas.lua" },
     { "v2/start.lua", "v2/start.lua" },
     { "v2/wizard.lua", "v2/wizard.lua" },

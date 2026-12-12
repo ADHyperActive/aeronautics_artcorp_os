@@ -1,4 +1,5 @@
--- ArtCorp Flight OS launcher. Installed as the ship computer's `startup`.
+-- ArtCorp Flight OS launcher. Installed as aeronautics_artcorp_os.lua and
+-- run by startup.lua alongside bridge.lua (see startup.lua).
 --
 -- The ship computer sits in a server room the pilot cannot reach in
 -- flight, so this never waits for terminal input (only the one-time
@@ -41,28 +42,6 @@ local function wrap(text, width)
     return out
 end
 
--- Live link to the pilot's PC relay (the ComputerCraft MCP bridge): keeps a
--- websocket open so tooling on the PC can inspect/drive this computer in real
--- time. Runs alongside the OS below and reconnects forever; LAN-local only.
-local BRIDGE_URL = "ws://127.0.0.1:8765/ws"
-local BRIDGE_TOKEN = "dxf--F3orBgiIck5jdohgO6Bftg2FdS_"
-local function bridgeLoop()
-    local lastErr = nil
-    while true do
-        if shell and shell.resolve and shell.resolve("bridge") then
-            local ok, err = pcall(shell.run, "bridge", BRIDGE_URL, BRIDGE_TOKEN)
-            if not ok and tostring(err) ~= lastErr then
-                lastErr = tostring(err)
-                printError("bridge: " .. lastErr)
-            end
-        elseif lastErr ~= "missing" then
-            lastErr = "missing"
-            printError("bridge: program not found, waiting...")
-        end
-        sleep(5)
-    end
-end
-
 local runs = 0
 local last_err = nil
 while true do
@@ -90,20 +69,7 @@ while true do
         "nav", "link", "rec", "draw", "font", "ui", "version" }) do
         package.loaded[m] = nil
     end
-    local osResult
-    local function runOS()
-        osResult = require("main").run({ recovered = last_err, runs = runs })
-        return osResult
-    end
-    local ok, result
-    if parallel and parallel.waitForAny then
-        -- OS + bridge side by side; the bridge loop never returns, so this
-        -- comes back only when the OS stops (or errors, propagated by pcall)
-        ok, result = pcall(function() return parallel.waitForAny(runOS, bridgeLoop) end)
-        if ok then result = osResult end -- on error, result already holds the message
-    else
-        ok, result = pcall(runOS)
-    end
+    local ok, result = pcall(function() return require("main").run({ recovered = last_err, runs = runs }) end)
     if ok and result ~= "restart" then
         return -- stopped on purpose (Ctrl+T on the ship computer)
     end

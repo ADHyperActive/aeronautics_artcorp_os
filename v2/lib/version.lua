@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.64", "BRIDGE START", "startup is a thin wrapper running bridge.lua and aeronautics_artcorp_os.lua side by side via parallel.waitForAny (bridge reconnects forever; the OS program is boot.lua under its new name)" },
     { "2.63", "BRIDGE", "startup opens the live websocket bridge to the pilot PC relay (reconnecting, alongside the OS) so the ship computer can be inspected/driven in real time" },
     { "2.62", "HOLD DAMP", "hold lane gains gentle altitude/vertical-speed feedback (clamped +-2.5 thrust) so the open-loop density spring no longer limit-cycles into saturation and repeated unflips behind the ~1 s prop spool lag" },
     { "2.61", "VERSION FIX", "version history reordered newest-first (2.57 had ended up on top, so ships running 2.58-2.60 displayed 2.57)" },

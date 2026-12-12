@@ -66,9 +66,28 @@ end
 -- config/atlas.lua is the ship config (relay roles and faces) from the repo.
 -- Once the setup wizard has named this computer's peripherals for it
 -- (config/assignments_atlas.lua exists) it is the live config, maybe with
--- its own edits: never overwrite it.
+-- its own edits: never overwrite it -- except MERGING the optical-sensor
+-- roles into optional_peripherals (v2.66+): a preserved atlas predates
+-- them and the wizard would never offer sensor setup without them.
+local SENSOR_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
+    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right" }
+
 local function isLiveConfig(path)
     return path == "config/atlas.lua" and fs.exists("config/assignments_atlas.lua")
+end
+
+-- The local atlas text with any missing sensor roles inserted into its
+-- optional_peripherals list, or nil when nothing is missing (keep as is).
+local function mergeSensorRoles(localText)
+    local missing = {}
+    for _, k in ipairs(SENSOR_ROLES) do
+        if not localText:find('"' .. k .. '"', 1, true) then missing[#missing + 1] = '"' .. k .. '"' end
+    end
+    if #missing == 0 then return nil end
+    local _, e = localText:find("optional_peripherals%s*=%s*{")
+    local closeAt = e and localText:find("}", e + 1)
+    if not closeAt then return nil end
+    return localText:sub(1, closeAt - 1) .. " " .. table.concat(missing, ", ") .. ", " .. localText:sub(closeAt)
 end
 
 print("=============================")
@@ -78,7 +97,7 @@ print("=============================")
 print("")
 print("This will install the following files:")
 for _, f in ipairs(files) do
-    local note = isLiveConfig(f[2]) and "  (kept: live ship config)" or ""
+    local note = isLiveConfig(f[2]) and "  (live ship config: sensor roles merged in)" or ""
     if f[1] ~= f[2] then note = " (from " .. f[1] .. ")" .. note end
     print("  " .. f[2] .. note)
 end
@@ -122,9 +141,7 @@ local failures = {}
 local cache = {}
 for _, pair in ipairs(files) do
     local src, filepath = pair[1], pair[2]
-    if isLiveConfig(filepath) then
-        -- kept as is
-    elseif cache[src] then
+    if cache[src] and not isLiveConfig(filepath) then
         downloaded[filepath] = cache[src]
     else
         local url = BASE_URL .. "/" .. src
@@ -163,7 +180,18 @@ for _, pair in ipairs(files) do
                 table.insert(failures, filepath .. ": " .. bad)
             else
                 print("OK (" .. #content .. " bytes)")
-                downloaded[filepath] = content
+                if isLiveConfig(filepath) then
+                    -- Live atlas: stage only the merged text (the ship's own
+                    -- edits plus any missing sensor roles), never the repo
+                    -- file wholesale. No missing roles -> nothing staged.
+                    local lf = fs.open(filepath, "r")
+                    local localText = lf and lf.readAll() or nil
+                    if lf then lf.close() end
+                    local merged = localText and mergeSensorRoles(localText)
+                    if merged then downloaded[filepath] = merged end
+                else
+                    downloaded[filepath] = content
+                end
                 cache[src] = content
             end
         end

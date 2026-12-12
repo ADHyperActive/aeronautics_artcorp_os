@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.67", "SENSOR SETUP", "installer merges the optical-sensor roles into a live atlas.lua instead of preserving it untouched, so existing ships finally get sensor setup in the wizard (v2.66 updated the wizard but kept the old atlas, which had no sensor roles)" },
     { "2.66", "SENSE FAN", "setup wizard now asks only for peripherals it does not already know (known assignments kept, manual v2/wizard still forces a full re-setup); seven forward/down optical-sensor roles added for terrain look-ahead" },
     { "2.65", "DAMPED", "hold-lane damping raised (0.18 -> 0.6 thrust per m/s, clamp +-4) after live tuning on the ship showed the v2.62 gains still limit-cycled; a manual HOVER override now correctly beats the calculated hover at boot" },
     { "2.64", "BRIDGE START", "startup is a thin wrapper running bridge.lua and aeronautics_artcorp_os.lua side by side via parallel.waitForAny (bridge reconnects forever; the OS program is boot.lua under its new name)" },

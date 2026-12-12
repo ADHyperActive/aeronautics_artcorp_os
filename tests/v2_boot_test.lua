@@ -10,6 +10,8 @@ end
 
 local src = io.open("boot.lua"):read("a")
 check("launcher never reads the terminal", not src:find("read%(") and not src:find("pullEvent"))
+check("launcher opens the bridge websocket alongside the OS",
+    src:find("ws://127.0.0.1:8765/ws", 1, true) ~= nil and src:find("waitForAny", 1, true) ~= nil)
 
 local function runLauncher(plan)
     local calls, shown, slept = {}, {}, 0

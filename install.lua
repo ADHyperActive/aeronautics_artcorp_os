@@ -79,17 +79,30 @@ local function isLiveConfig(path)
 end
 
 -- The local atlas text with any missing merge roles inserted into its
--- optional_peripherals list, or nil when nothing is missing (keep as is).
+-- optional_peripherals list, or nil when nothing changes (keep as is).
+-- Comma-safe (a preserved atlas may end its list without a trailing comma)
+-- and self-healing: a missing comma between entries (what the pre-v2.76
+-- merge produced on such atlases, e.g. `"radar" "radar_down"`) is repaired
+-- even when no role is missing, so a broken atlas fixes itself on update.
 local function mergeOptionalRoles(localText)
+    local _, e = localText:find("optional_peripherals%s*=%s*{")
+    local closeAt = e and localText:find("}", e + 1)
+    if not closeAt then return nil end
+    local inner = localText:sub(e + 1, closeAt - 1)
+    local fixed = inner:gsub('"%s+"', '", "')
     local missing = {}
     for _, k in ipairs(MERGE_ROLES) do
         if not localText:find('"' .. k .. '"', 1, true) then missing[#missing + 1] = '"' .. k .. '"' end
     end
-    if #missing == 0 then return nil end
-    local _, e = localText:find("optional_peripherals%s*=%s*{")
-    local closeAt = e and localText:find("}", e + 1)
-    if not closeAt then return nil end
-    return localText:sub(1, closeAt - 1) .. " " .. table.concat(missing, ", ") .. ", " .. localText:sub(closeAt)
+    if #missing == 0 and fixed == inner then return nil end
+    local newInner = fixed
+    if #missing > 0 then
+        local trimmed = fixed:gsub("%s+$", "")
+        local last = trimmed:sub(-1)
+        local sep = (last == "," or last == "") and " " or ", "
+        newInner = trimmed .. sep .. table.concat(missing, ", ") .. ", "
+    end
+    return localText:sub(1, e) .. newInner .. localText:sub(closeAt)
 end
 
 print("=============================")

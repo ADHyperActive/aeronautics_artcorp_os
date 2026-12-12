@@ -944,5 +944,43 @@ do
     -- they froze trim learning; the output-pin anti-windup already exists)
 end
 
+-- 27. Installer atlas merge: comma-safe role insertion + self-heal of a
+--     missing comma between optional_peripherals entries (the v2.75 bug
+--     that left a live atlas unparseable: `"radar" "radar_down"`).
+do
+    local fh = io and io.open and io.open("install.lua", "r")
+    check("installer merge: install.lua readable", fh ~= nil)
+    if fh then
+        local src = fh:read("*a") fh:close()
+        local ra = src:find("local MERGE_ROLES", 1, true)
+        local rb = ra and src:find("}\n", ra, true)
+        local fa = src:find("local function mergeOptionalRoles", 1, true)
+        local fb = fa and src:find("\nend\n", fa, true)
+        check("installer merge: segments found", ra ~= nil and rb ~= nil and fa ~= nil and fb ~= nil)
+        if ra and rb and fa and fb then
+            local chunk = src:sub(ra, rb) .. "\n" .. src:sub(fa, fb + 4) .. "\nreturn mergeOptionalRoles, MERGE_ROLES"
+            local fn, roles = load(chunk)()
+            local function atlasText(listInner)
+                return "return {\n  optional_peripherals = { " .. listInner .. " },\n}\n"
+            end
+            local out = fn(atlasText('"speaker", "radar"'))
+            check("installer merge: no-trailing-comma list gains roles with comma",
+                out ~= nil and load(out) ~= nil and out:find('"radar",', 1, true) ~= nil
+                and out:find('"radar_down"', 1, true) ~= nil, out)
+            out = fn(atlasText('"speaker", "radar",'))
+            check("installer merge: trailing comma gets no double comma",
+                out ~= nil and load(out) ~= nil and out:find(",,", 1, true) == nil, out)
+            out = fn(atlasText('"radar"  "radar_down"'))
+            check("installer merge: missing comma between entries healed",
+                out ~= nil and load(out) ~= nil and out:find('"radar", "radar_down"', 1, true) ~= nil, out)
+            local all = {}
+            for _, k in ipairs(roles) do all[#all + 1] = '"' .. k .. '"' end
+            check("installer merge: complete list untouched", fn(atlasText(table.concat(all, ", "))) == nil)
+            check("installer merge: complete list with trailing comma untouched",
+                fn(atlasText(table.concat(all, ", ") .. ",")) == nil)
+        end
+    end
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

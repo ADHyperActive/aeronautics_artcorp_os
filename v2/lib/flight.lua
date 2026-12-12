@@ -386,15 +386,17 @@ end
 -- Optical-sensor terrain look-ahead (autopilot only). Returns an altitude
 -- floor for this tick (or nil) and sets self.terrain for the UI popup:
 -- { key, dist, block, react } while a beam hits inside the reaction zone
--- (speed-scaled, with hysteresis so the panel does not flicker). Forward
--- beams always count; down beams count only at cruise-ish altitudes, where
--- a hit means rising terrain rather than the ground far below. Inert when
--- no optical sensors are assigned/readable.
+-- (speed-scaled, with hysteresis so the panel does not flicker). Only the
+-- forward beams count as obstacles: the down beams are straight-down
+-- altimeters on this ship, so a hit below is ground clearance (recorded as
+-- self.clearance), not something in the flight path. Inert when no optical
+-- sensors are assigned/readable.
 function Flight:terrainScan(s, dt)
     local t = self.t.terrain
     if not t or not self.ap or self.phase ~= "flying" then
         self.terrain = nil
         self.terrain_tgt = nil
+        self.clearance = nil
         return nil
     end
     local hw = self.hw
@@ -404,14 +406,17 @@ function Flight:terrainScan(s, dt)
     local react = U.clamp((s.hspeed or 0) * (t.react_s or 1.5) + 40,
         t.react_min or 60, t.react_max or 320)
     local limit = react * (self.terrain and (t.clear_hyst or 1.25) or 1)
-    local best, bestKey, bestBlock = nil, nil, nil
+    local best, bestKey, bestBlock, clearance = nil, nil, nil, nil
     for key, r in pairs(readings) do
-        if type(r) == "table" and r.hit and type(r.distance) == "number"
-            and r.distance < limit
-            and (not key:match("^sensor_down") or s.alt >= (t.down_alt or 120)) then
-            if not best or r.distance < best then best, bestKey, bestBlock = r.distance, key, r.block end
+        if type(r) == "table" and r.hit and type(r.distance) == "number" then
+            if key:match("^sensor_down") then
+                if not clearance or r.distance < clearance then clearance = r.distance end
+            elseif key:match("^sensor_fwd") and r.distance < limit then
+                if not best or r.distance < best then best, bestKey, bestBlock = r.distance, key, r.block end
+            end
         end
     end
+    self.clearance = clearance -- nearest straight-down beam: height above ground below
     if not best then
         self.terrain = nil
         self.terrain_tgt = nil

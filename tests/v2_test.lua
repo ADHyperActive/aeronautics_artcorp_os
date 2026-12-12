@@ -770,13 +770,17 @@ do
     readings = { sensor_fwd_left = { hit = true, distance = 260, block = "minecraft:stone" } }
     floor = fl:terrainScan(s, 0.05)
     check("terrain: clears beyond hysteresis", fl.terrain == nil and floor == nil)
-    -- down beams only threaten at cruise altitude (low down they see the ground)
-    readings = { sensor_down_front = { hit = true, distance = 80, block = "minecraft:dirt" } }
-    fl:terrainScan({ alt = 60, hspeed = 100 }, 0.05)
-    check("terrain: down hit ignored low down", fl.terrain == nil)
+    -- down beams point straight down (altimeters): a hit below is ground
+    -- clearance, never an obstacle, at any altitude
+    readings = { sensor_down_front = { hit = true, distance = 80, block = "minecraft:dirt" },
+        sensor_down_left = { hit = true, distance = 95, block = "minecraft:dirt" } }
     fl:terrainScan(s, 0.05)
-    check("terrain: down hit threatens at cruise alt",
-        fl.terrain ~= nil and fl.terrain.key == "sensor_down_front", fl.terrain and fl.terrain.key)
+    check("terrain: down hits are altimeters, not obstacles", fl.terrain == nil)
+    check("terrain: down clearance is the nearest beam", fl.clearance == 80, fl.clearance)
+    readings = { sensor_fwd_top = { hit = true, distance = 80, block = "minecraft:stone" } }
+    fl:terrainScan(s, 0.05)
+    check("terrain: fwd hit threatens again after down-only readings",
+        fl.terrain ~= nil and fl.terrain.key == "sensor_fwd_top", fl.terrain and fl.terrain.key)
     local step1 = fl.terrain_tgt
     fl:terrainScan({ alt = step1 - 2, hspeed = 100 }, 0.05)
     check("terrain: reaching the step raises another",

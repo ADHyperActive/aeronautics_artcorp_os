@@ -1223,8 +1223,7 @@ end
 local TERRAIN_LABEL = {
     sensor_fwd_left = "FWD LEFT", sensor_fwd_right = "FWD RIGHT",
     sensor_fwd_top = "FWD TOP", sensor_fwd_bottom = "FWD BOTTOM",
-    sensor_down_front = "DOWN FRONT", sensor_down_left = "DOWN LEFT",
-    sensor_down_right = "DOWN RIGHT",
+    -- the down beams point straight down (altimeters): never obstacle keys
 }
 
 function UI:terrainPopup(m)
@@ -1251,9 +1250,9 @@ function UI:terrainPopup(m)
         end
         -- obstacle ahead of the ship, offset by which sensor fired
         local lat = 0
-        if ter.key == "sensor_fwd_left" or ter.key == "sensor_down_left" then lat = -20
-        elseif ter.key == "sensor_fwd_right" or ter.key == "sensor_down_right" then lat = 20 end
-        local ox, oy = gx + lat, gy + (ter.key:match("^sensor_down") and 20 or -44)
+        if ter.key == "sensor_fwd_left" then lat = -20
+        elseif ter.key == "sensor_fwd_right" then lat = 20 end
+        local ox, oy = gx + lat, gy - 44
         D.rect(ox - 5, oy - 5, 10, 10, C.bad)
         local b = 10
         D.rect(ox - b, oy - b, 6, 2, C.bad) D.rect(ox - b, oy - b, 2, 6, C.bad)

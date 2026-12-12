@@ -58,6 +58,8 @@ local DESC = {
     sensor_down_right = "Optical sensor: downward beam, right",
     printer = "Network printer (flight reports)",
     speaker = "Audio speaker",
+    radar = "Radar Mk.1 (forward contact kind/distance)",
+    radar_down = "Radar Mk.1 (downward altimeter)",
 }
 Wiz.DESC = DESC
 
@@ -73,7 +75,7 @@ local ORDER = {
     sensor_fwd_left = 10.1, sensor_fwd_right = 10.2, sensor_fwd_top = 10.3,
     sensor_fwd_bottom = 10.4, sensor_down_front = 10.5, sensor_down_left = 10.6,
     sensor_down_right = 10.7,
-    speaker = 11, printer = 12,
+    speaker = 11, radar = 11.5, radar_down = 11.6, printer = 12,
 }
 
 -- Seconds without a new device before the "is it connected?" hint.
@@ -88,7 +90,7 @@ function Wiz.steps(ship)
     local steps, seen = {}, {}
     for key, name in pairs(ship.peripherals or {}) do
         if type(name) == "string" and name ~= "" and key ~= "printer" and key ~= "kbd_computer" then
-            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key, skippable = key == "speaker" }
+            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key, skippable = key == "speaker" or key:match("^radar") ~= nil }
             seen[key] = true
         end
     end
@@ -100,7 +102,7 @@ function Wiz.steps(ship)
     for _, key in ipairs(ship.optional_peripherals or {}) do
         if not seen[key] and key ~= "printer" then
             seen[key] = true
-            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true, skippable = key == "speaker" }
+            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true, skippable = key == "speaker" or key:match("^radar") ~= nil }
         end
     end
     return steps
@@ -244,7 +246,7 @@ end
 -- What a role should be, for the "unexpected type" flag.
 local function expected(key)
     if key == "main_monitor" or key:match("monitor") then return "monitor" end
-    if key == "printer" or key == "speaker" then return key end
+    if key == "printer" or key == "speaker" or key:match("^radar") then return key end
     if key:match("^controller_") then return "Create_RotationSpeedController" end
     if key:match("^sensor_") then return "optical_sensor" end
     if key:match("^input_") or key:match("^output_") or key:match("relay") then return "redstone_relay" end

@@ -295,6 +295,23 @@ function HW.opticalSensors()
     return out
 end
 
+-- Radar Mk.1 contact (Create Avionics): { kind, distance, closing, name?,
+-- range? } or nil when no radar is assigned / no contact. kind is
+-- "terrain" | "ship" | "obstructed". getContact/getRange are bare
+-- @LuaFunction cache reads (not mainThread), safe in the control tick.
+function HW.radar(role)
+    local d = dev[role or "radar"]
+    if not d or type(d.getContact) ~= "function" then return nil end
+    local ok, c = pcall(d.getContact)
+    if not ok or type(c) ~= "table" then return nil end
+    local out = { kind = c.kind, distance = c.distance, closing = c.closingSpeed, name = c.name }
+    if type(d.getRange) == "function" then
+        local okr, r = pcall(d.getRange)
+        if okr and type(r) == "number" then out.range = r end
+    end
+    return out
+end
+
 -- ------------------------------------------------------------- speaker alarm
 --
 -- Patterned bell rings via the wizard-assigned speaker peripheral

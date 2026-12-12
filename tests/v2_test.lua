@@ -794,6 +794,26 @@ do
     fl.ap = nil
     local quiet = fl:terrainScan(s, 0.05)
     check("terrain: inert without autopilot", fl.terrain == nil and quiet == nil)
+    -- radar contact (any kind) competes like a forward beam
+    local savedRadar = HW.radar
+    HW.radar = function() return { kind = "terrain", distance = 100, closing = 20 } end
+    readings = {}
+    fl.ap = { update = function() return { alt = 270, heading = 0 } end, cancel = function() end }
+    floor = fl:terrainScan(s, 0.05)
+    check("terrain: radar contact threatens like a forward beam",
+        fl.terrain ~= nil and fl.terrain.key == "radar" and math.abs((floor or 0) - 315) < 0.01,
+        fl.terrain and fl.terrain.key)
+    -- a downward radar is an altimeter: clearance only, never a threat
+    HW.radar = function(role)
+        if role == "radar_down" then return { kind = "terrain", distance = 42, closing = 20 } end
+        return nil
+    end
+    readings = {}
+    fl.terrain, fl.terrain_tgt, fl.obstacle_mem = nil, nil, nil
+    fl:terrainScan(s, 0.05)
+    check("terrain: down radar is clearance only, never an obstacle",
+        fl.terrain == nil and fl.clearance == 42, fl.clearance)
+    HW.radar = savedRadar
     HW.opticalSensors = savedSensors
 end
 

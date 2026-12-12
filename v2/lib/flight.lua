@@ -437,6 +437,25 @@ function Flight:terrainScan(s, dt)
             end
         end
     end
+    -- a radar contact counts as a forward beam too (any kind: terrain, a
+    -- ship, obstructed) through the same reaction zone / memory / climb logic
+    if self.hw.radar then
+        local okR, contact = pcall(self.hw.radar)
+        if okR and type(contact) == "table" and type(contact.distance) == "number"
+            and contact.distance < limit then
+            if not best or contact.distance < best then
+                best, bestKey, bestBlock = contact.distance, "radar", "radar:" .. tostring(contact.kind)
+            end
+        end
+    end
+    -- a downward radar is an altimeter like the down optical beams: it only
+    -- ever lowers clearance, never counts as an obstacle
+    if self.hw.radar then
+        local okD, contactD = pcall(self.hw.radar, "radar_down")
+        if okD and type(contactD) == "table" and type(contactD.distance) == "number" then
+            if not clearance or contactD.distance < clearance then clearance = contactD.distance end
+        end
+    end
     self.clearance = clearance -- nearest straight-down beam: height above ground below
     if not best then
         self.terrain = nil

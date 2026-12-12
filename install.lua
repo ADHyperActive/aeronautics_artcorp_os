@@ -72,7 +72,7 @@ end
 -- setup steps without them.
 local MERGE_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
     "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right",
-    "speaker" }
+    "speaker", "radar", "radar_down" }
 
 local function isLiveConfig(path)
     return path == "config/atlas.lua" and fs.exists("config/assignments_atlas.lua")

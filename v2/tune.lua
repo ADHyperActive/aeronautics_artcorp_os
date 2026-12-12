@@ -179,6 +179,20 @@ return {
                              -- getting at least 5 m closer
     },
 
+    -- Terrain look-ahead (optical sensors, autopilot only): a forward/down
+    -- beam hitting inside the reaction zone pops the OBSTACLE DETECTED panel
+    -- and raises the autopilot's target altitude a step at a time until the
+    -- beam clears. No sensors fitted -> completely inert.
+    terrain = {
+        react_s = 1.5,      -- s of travel at current speed = reaction zone
+        react_min = 60,     -- m: zone never smaller than this
+        react_max = 320,    -- m: zone never larger (sensor range is 400)
+        climb = 30,         -- m per step up while a threat persists
+        clear_hyst = 1.25,  -- threat clears only beyond react * this
+        down_alt = 120,     -- m: down beams only threaten above this altitude
+        auto_climb = true,  -- raise the AP target while threatened
+    },
+
     -- Calibration after RESET LEARNED VALUES: hover hands-off; the trims
     -- learn at their normal rate, then freeze once none moved more than
     -- trim_tol for `window` s (after at least min_time s) with the hull level.

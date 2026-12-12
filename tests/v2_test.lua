@@ -745,5 +745,47 @@ do
     check("cruise course: reset clears it", w.fl.ctl.rear_rk == 0)
 end
 
+-- 24. Terrain look-ahead: optical-sensor hits under autopilot set the threat
+--     state, raise the altitude floor a step at a time, and clear with
+--     hysteresis; inert without autopilot or sensors.
+do
+    local w = World.new():airborne(270, 0)
+    local fl = w.fl
+    fl.ap = { update = function() return { alt = 270, heading = 0 } end, cancel = function() end }
+    local readings = {}
+    local savedSensors = HW.opticalSensors
+    HW.opticalSensors = function() return readings end
+    local s = { alt = 270, hspeed = 100 } -- reaction zone = 100*1.5+40 = 190 m
+    local floor = fl:terrainScan(s, 0.05)
+    check("terrain: no hit, no threat", fl.terrain == nil and floor == nil)
+    readings = { sensor_fwd_left = { hit = true, distance = 120, block = "minecraft:stone" } }
+    floor = fl:terrainScan(s, 0.05)
+    check("terrain: fwd hit inside zone threatens", fl.terrain ~= nil and fl.terrain.key == "sensor_fwd_left",
+        fl.terrain and fl.terrain.key)
+    check("terrain: auto-climb floor is one step up", floor ~= nil and math.abs(floor - 300) < 0.01, floor)
+    -- 210 m is beyond the 190 m zone but inside hyst 190*1.25 = 237.5 m
+    readings = { sensor_fwd_left = { hit = true, distance = 210, block = "minecraft:stone" } }
+    fl:terrainScan(s, 0.05)
+    check("terrain: hysteresis keeps the threat", fl.terrain ~= nil)
+    readings = { sensor_fwd_left = { hit = true, distance = 260, block = "minecraft:stone" } }
+    floor = fl:terrainScan(s, 0.05)
+    check("terrain: clears beyond hysteresis", fl.terrain == nil and floor == nil)
+    -- down beams only threaten at cruise altitude (low down they see the ground)
+    readings = { sensor_down_front = { hit = true, distance = 80, block = "minecraft:dirt" } }
+    fl:terrainScan({ alt = 60, hspeed = 100 }, 0.05)
+    check("terrain: down hit ignored low down", fl.terrain == nil)
+    fl:terrainScan(s, 0.05)
+    check("terrain: down hit threatens at cruise alt",
+        fl.terrain ~= nil and fl.terrain.key == "sensor_down_front", fl.terrain and fl.terrain.key)
+    local step1 = fl.terrain_tgt
+    fl:terrainScan({ alt = step1 - 2, hspeed = 100 }, 0.05)
+    check("terrain: reaching the step raises another",
+        fl.terrain_tgt ~= nil and fl.terrain_tgt > step1, tostring(fl.terrain_tgt))
+    fl.ap = nil
+    local quiet = fl:terrainScan(s, 0.05)
+    check("terrain: inert without autopilot", fl.terrain == nil and quiet == nil)
+    HW.opticalSensors = savedSensors
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

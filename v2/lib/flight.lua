@@ -383,6 +383,53 @@ end
 
 -- ---------------------------------------------------------------- tick
 
+-- Optical-sensor terrain look-ahead (autopilot only). Returns an altitude
+-- floor for this tick (or nil) and sets self.terrain for the UI popup:
+-- { key, dist, block, react } while a beam hits inside the reaction zone
+-- (speed-scaled, with hysteresis so the panel does not flicker). Forward
+-- beams always count; down beams count only at cruise-ish altitudes, where
+-- a hit means rising terrain rather than the ground far below. Inert when
+-- no optical sensors are assigned/readable.
+function Flight:terrainScan(s, dt)
+    local t = self.t.terrain
+    if not t or not self.ap or self.phase ~= "flying" then
+        self.terrain = nil
+        self.terrain_tgt = nil
+        return nil
+    end
+    local hw = self.hw
+    if not hw or type(hw.opticalSensors) ~= "function" then return nil end
+    local ok, readings = pcall(hw.opticalSensors)
+    if not ok or type(readings) ~= "table" then return nil end
+    local react = U.clamp((s.hspeed or 0) * (t.react_s or 1.5) + 40,
+        t.react_min or 60, t.react_max or 320)
+    local limit = react * (self.terrain and (t.clear_hyst or 1.25) or 1)
+    local best, bestKey, bestBlock = nil, nil, nil
+    for key, r in pairs(readings) do
+        if type(r) == "table" and r.hit and type(r.distance) == "number"
+            and r.distance < limit
+            and (not key:match("^sensor_down") or s.alt >= (t.down_alt or 120)) then
+            if not best or r.distance < best then best, bestKey, bestBlock = r.distance, key, r.block end
+        end
+    end
+    if not best then
+        self.terrain = nil
+        self.terrain_tgt = nil
+        return nil
+    end
+    if not self.terrain then
+        self:notify("OBSTACLE DETECTED")
+        U.log("terrain: %s hit at %.0f m (%s)", bestKey, best, tostring(bestBlock))
+        self.terrain_tgt = s.alt + (t.climb or 30)
+    end
+    self.terrain = { key = bestKey, dist = best, block = bestBlock, react = react }
+    if t.auto_climb == false then return nil end
+    if self.terrain_tgt and s.alt > self.terrain_tgt - 5 then
+        self.terrain_tgt = self.terrain_tgt + (t.climb or 30)
+    end
+    return self.terrain_tgt
+end
+
 function Flight:update(dt, keys)
     self.prev, self.keys = self.keys, keys or {}
     local raw = self.hw.ship()
@@ -497,6 +544,15 @@ function Flight:update(dt, keys)
         end
     elseif self.ap and self.phase == "parked" then
         cmd = self.ap:update(self, s, dt)
+    end
+
+    -- terrain look-ahead: under autopilot a sensor hit inside the reaction
+    -- zone raises this tick's altitude target (and pops the obstacle panel)
+    if self.ap and cmd and self.phase == "flying" then
+        local floor_alt = self:terrainScan(s, dt)
+        if floor_alt and cmd.alt and floor_alt > cmd.alt then cmd.alt = floor_alt end
+    elseif self.ap then
+        self:terrainScan(s, dt) -- keep self.terrain honest outside flying phases
     end
 
     if self.phase == "flying" or self.phase == "landing" or self.phase == "unflip" then

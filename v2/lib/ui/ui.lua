@@ -1216,6 +1216,63 @@ function UI:updatePopup(m)
     end)
 end
 
+-- Obstacle popup (EyeSight-style, adapted for an airship): red-bordered
+-- panel with a top-down ship glyph (hull + four ducted-fan rings), the
+-- detecting sensor bracketed at the obstacle ahead, its distance and what
+-- was hit. Shown while Flight.terrain is active (AP terrain look-ahead).
+local TERRAIN_LABEL = {
+    sensor_fwd_left = "FWD LEFT", sensor_fwd_right = "FWD RIGHT",
+    sensor_fwd_top = "FWD TOP", sensor_fwd_bottom = "FWD BOTTOM",
+    sensor_down_front = "DOWN FRONT", sensor_down_left = "DOWN LEFT",
+    sensor_down_right = "DOWN RIGHT",
+}
+
+function UI:terrainPopup(m)
+    local ter = m.fl and m.fl.terrain
+    if not ter then return end
+    local W, H = D.W, D.H
+    local sig = ter.key .. "|" .. math.floor((ter.dist or 0) / 5) .. "|" .. tostring(ter.block or "")
+    self:part("terpop", sig, function()
+        local pw, ph = 252, 128
+        local px, py = math.floor(W / 2 - pw / 2), math.floor(H / 2 - ph / 2)
+        D.rect(px, py, pw, ph, C.bg)
+        D.frame(px, py, pw, ph, C.bad)
+        D.frame(px + 2, py + 2, pw - 4, ph - 4, C.bad)
+        D.text(px + pw / 2, py + 8, "OBSTACLE", C.text, C.bg, 2, "c")
+        D.text(px + pw / 2, py + 26, "DETECTED", C.text, C.bg, 2, "c")
+        -- top-down ship glyph: hull nose-up, four ducted-fan rings at the sides
+        local gx, gy = px + 62, py + 84
+        D.rect(gx - 4, gy - 26, 8, 52, C.text)
+        D.rect(gx - 2, gy - 32, 4, 6, C.text)
+        for _, sx in ipairs({ -1, 1 }) do
+            for _, sy in ipairs({ -1, 1 }) do
+                D.frame(gx + sx * 18 - 7, gy + sy * 16 - 7, 14, 14, C.dim)
+            end
+        end
+        -- obstacle ahead of the ship, offset by which sensor fired
+        local lat = 0
+        if ter.key == "sensor_fwd_left" or ter.key == "sensor_down_left" then lat = -20
+        elseif ter.key == "sensor_fwd_right" or ter.key == "sensor_down_right" then lat = 20 end
+        local ox, oy = gx + lat, gy + (ter.key:match("^sensor_down") and 20 or -44)
+        D.rect(ox - 5, oy - 5, 10, 10, C.bad)
+        local b = 10
+        D.rect(ox - b, oy - b, 6, 2, C.bad) D.rect(ox - b, oy - b, 2, 6, C.bad)
+        D.rect(ox + b - 6, oy - b, 6, 2, C.bad) D.rect(ox + b - 2, oy - b, 2, 6, C.bad)
+        D.rect(ox - b, oy + b - 2, 6, 2, C.bad) D.rect(ox - b, oy + b - 6, 2, 6, C.bad)
+        D.rect(ox + b - 6, oy + b - 2, 6, 2, C.bad) D.rect(ox + b - 2, oy + b - 6, 2, 6, C.bad)
+        -- sensor, distance, block, response
+        local tx = px + 122
+        D.text(tx, py + 52, TERRAIN_LABEL[ter.key] or ter.key, C.bad, C.bg, 1)
+        D.text(tx, py + 66, string.format("%d m", math.floor(ter.dist or 0)), C.text, C.bg, 2)
+        local blk = tostring(ter.block or ""):gsub("^[%w_]+:", "")
+        if blk ~= "" then D.text(tx, py + 90, blk:sub(1, 20), C.dim, C.bg, 1) end
+        local tt = m.fl.t and m.fl.t.terrain
+        if tt and tt.auto_climb ~= false then
+            D.text(tx, py + 104, "AUTO-CLIMB", C.accent, C.bg, 1)
+        end
+    end)
+end
+
 function UI:render(m)
     if not D.ok then return end
     D.begin()
@@ -1252,6 +1309,7 @@ function UI:render(m)
         end
     elseif fn then fn(self, m, full) end
     self:updatePopup(m)
+    self:terrainPopup(m)
     D.finish()
 end
 

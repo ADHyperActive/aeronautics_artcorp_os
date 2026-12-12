@@ -452,5 +452,19 @@ do
     check("touch repeat: empty spot never filtered", not u:repeated(nil, 11.7))
 end
 
+-- obstacle popup: renders with a terrain threat on the flight model
+do
+    worlds.hover.fl.terrain = { key = "sensor_fwd_left", dist = 120, block = "minecraft:stone", react = 190 }
+    SC.mon.errors = {}
+    local ok, err = pcall(frame, worlds.hover, "fly")
+    check("terrain popup: renders", ok, err)
+    check("terrain popup: no draw errors", #SC.mon.errors == 0, SC.mon.errors[1])
+    local before = SC.mon.calls
+    SC.ui:render(SC.base(worlds.hover))
+    check("terrain popup: quiet frame cheap", SC.mon.calls - before <= 3, SC.mon.calls - before)
+    worlds.hover.fl.terrain = nil
+    SC.ui:invalidate()
+end
+
 print(string.format("v2_ui_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_ui_test FAILED", 0) end

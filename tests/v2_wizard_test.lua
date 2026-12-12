@@ -107,10 +107,10 @@ local steps = Wiz.steps(ship)
 local order = {}
 for _, st in ipairs(steps) do order[#order + 1] = st.key end
 check("steps: the original order", table.concat(order, " ") ==
-    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR controller_REAR main_monitor",
+    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR controller_REAR main_monitor sensor_fwd_left sensor_fwd_right sensor_fwd_top sensor_fwd_bottom sensor_down_front sensor_down_left sensor_down_right",
     table.concat(order, " "))
 check("steps: the original descriptions", steps[4].desc == "Engine relay: LEFT=start, RIGHT=clutch; front/back=tab up/down"
-    and steps[15].desc == "HUD display monitor")
+    and steps[15].desc == "HUD display monitor" and steps[16].key == "sensor_fwd_left")
 local extra = Wiz.steps({ peripherals = { input_1 = "a", main_monitor = "m" }, optional_peripherals = { "speaker", "input_1" } })
 check("steps: optional ones the config lists come last, once", #extra == 3 and extra[3].key == "speaker" and extra[3].optional)
 
@@ -146,6 +146,10 @@ local WORLD = {
     controller_RL = "create_rotation_speed_controller_3", controller_RR = "create_rotation_speed_controller_4",
     controller_REAR = "create_rotation_speed_controller_5",
     main_monitor = "monitor_2",
+    sensor_fwd_left = "optical_sensor_1", sensor_fwd_right = "optical_sensor_2",
+    sensor_fwd_top = "optical_sensor_3", sensor_fwd_bottom = "optical_sensor_4",
+    sensor_down_front = "optical_sensor_5", sensor_down_left = "optical_sensor_6",
+    sensor_down_right = "optical_sensor_7",
 }
 local shots = {}
 local function step(fn) script[#script + 1] = fn end
@@ -175,6 +179,13 @@ step(plug(WORLD.controller_RL, "Create_RotationSpeedController"))
 step(plug(WORLD.controller_RR, "Create_RotationSpeedController"))
 step(plug(WORLD.controller_REAR, "Create_RotationSpeedController"))
 step(function() shots.monitor = T.text() net[WORLD.main_monitor] = "monitor" return { "peripheral", WORLD.main_monitor } end)
+step(plug(WORLD.sensor_fwd_left, "optical_sensor"))
+step(plug(WORLD.sensor_fwd_right, "optical_sensor"))
+step(plug(WORLD.sensor_fwd_top, "optical_sensor"))
+step(plug(WORLD.sensor_fwd_bottom, "optical_sensor"))
+step(plug(WORLD.sensor_down_front, "optical_sensor"))
+step(plug(WORLD.sensor_down_left, "optical_sensor"))
+step(plug(WORLD.sensor_down_right, "optical_sensor"))
 step(function() shots.printer = T.text() net.printer_0 = "printer" return { "peripheral", "printer_0" } end)
 step(function() shots.done = T.text() return { "timer", timers[#timers].id } end)
 
@@ -185,7 +196,7 @@ check("intro: disconnect all modems first", shots.intro and shots.intro:find("Di
 check("intro: any key", shots.intro and shots.intro:find("When all modems are removed, press any key.", 1, true) ~= nil)
 check("intro: says why", shots.intro and shots.intro:find("no peripheral assignments yet", 1, true) ~= nil)
 check("intro: names the ship", shots.intro and shots.intro:find("Ship: Atlas", 1, true) ~= nil)
-check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/15] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
+check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/22] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
 check("step 1: plug in, right-click", shots.first and shots.first:find("Plug in this device's modem, then right-click it.", 1, true) ~= nil)
 check("step 1: the drive left on is counted and ignored", shots.first and shots.first:find("1 already on (ignored)", 1, true) ~= nil, shots.first)
 check("step 1: the role list shows what comes", shots.first and shots.first:find("controller_FL", 1, true) ~= nil
@@ -193,7 +204,7 @@ check("step 1: the role list shows what comes", shots.first and shots.first:find
 check("re-clicked old device: ignored, said so", shots.ignored and shots.ignored:find("drive_0 was already there: ignored", 1, true) ~= nil, shots.ignored)
 check("hint after a while", shots.hint and shots.hint:find("No new device yet", 1, true) ~= nil, shots.hint)
 check("modem on the computer: ignored, said so", shots.modem and shots.modem:find("left is a modem on the computer: ignored", 1, true) ~= nil, shots.modem)
-check("step 15: the monitor", shots.monitor and shots.monitor:find("[15/15] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
+check("step 15: the monitor", shots.monitor and shots.monitor:find("[15/22] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
 check("wrong type: flagged on screen", shots.props and shots.props:find("drive_1  (drive?)", 1, true) ~= nil, shots.props)
 check("printer step: offered", shots.printer and shots.printer:find("Network printer (flight reports)", 1, true) ~= nil
     and shots.printer:find("Press S to skip", 1, true) ~= nil, shots.printer)
@@ -229,7 +240,7 @@ net = { back = "modem" }
 T = TermF.new()
 _G.term = T.api
 script = { key(28) }
-for i, k in ipairs(order) do script[#script + 1] = plug("dev_" .. i, k == "main_monitor" and "monitor" or k:match("^controller_") and "Create_RotationSpeedController" or "redstone_relay") end
+for i, k in ipairs(order) do script[#script + 1] = plug("dev_" .. i, k == "main_monitor" and "monitor" or k:match("^controller_") and "Create_RotationSpeedController" or k:match("^sensor_") and "optical_sensor" or "redstone_relay") end
 script[#script + 1] = function() return { "peripheral", "drive_5" } end -- not a printer, not on the net: nothing
 script[#script + 1] = key(31) -- S
 script[#script + 1] = key(28) -- any key: start now
@@ -272,8 +283,52 @@ script[#script + 1] = key(28)
 local path = package.path
 dofile("v2/wizard.lua")
 package.path = path
-check("v2/wizard: asked again and rewrote the file", (files["config/assignments_atlas.lua"] or ""):find("again_1", 1, true) ~= nil)
+check("v2/wizard: asked again and rewrote the file", (files["config/assignments_atlas.lua"] or ""):find("again_1", 1, true) ~= nil, files["config/assignments_atlas.lua"])
 check("v2/wizard: then starts the OS", ran == "/startup", ran)
+
+-- ---------------------------------------------------------------- incremental re-run
+-- Boot-time run (no force) with a mostly-known assignments file: the known
+-- devices stay plugged in, only the two missing sensor roles are asked for,
+-- and every kept assignment (printer included) survives the rewrite.
+reset()
+T = TermF.new()
+_G.term = T.api
+local function keptType(k)
+    if k == "main_monitor" then return "monitor" end
+    if k:match("^sensor_") then return "optical_sensor" end
+    if k:match("^controller_") then return "Create_RotationSpeedController" end
+    return "redstone_relay"
+end
+local seed = { "return { config_version = \"1.4\"," }
+net = { back = "modem", drive_0 = "drive", kept_printer = "printer" }
+for _, k in ipairs(order) do
+    if k ~= "sensor_fwd_left" and k ~= "sensor_down_right" then
+        seed[#seed + 1] = string.format("[%q] = \"kept_%s\",", k, k)
+        net["kept_" .. k] = keptType(k)
+    end
+end
+seed[#seed + 1] = "[\"printer\"] = \"kept_printer\"," .. "}"
+files["config/assignments_atlas.lua"] = table.concat(seed)
+shots = {}
+script = {}
+step(function() shots.incIntro = T.text() return { "key", 28 } end)
+step(function() shots.incFirst = T.text() net.new_fwd_left = "optical_sensor" return { "peripheral", "new_fwd_left" } end)
+step(function() net.new_down_right = "optical_sensor" return { "peripheral", "new_down_right" } end)
+step(function() shots.incDone = T.text() return { "key", 28 } end)
+r = Wiz.run("v2", {})
+check("incremental: ready, only the missing roles asked", r == "ready" and #script == 0, tostring(r) .. " " .. #script)
+local function flat(s) return s and (s:gsub("%s+", " ")) or nil end
+check("incremental: intro keeps known devices plugged in", shots.incIntro ~= nil
+    and flat(shots.incIntro):find("are already known and stay as they are", 1, true) ~= nil
+    and flat(shots.incIntro):find("Disconnect ALL modems from the computer first", 1, true) == nil, shots.incIntro)
+check("incremental: first prompt counts only missing steps", shots.incFirst ~= nil
+    and flat(shots.incFirst):find("[1/2] Connect: Optical sensor: forward beam, left hull point", 1, true) ~= nil, shots.incFirst)
+src = files["config/assignments_atlas.lua"] or ""
+check("incremental: kept assignments preserved, new ones merged", src:find("[\"input_1\"] = \"kept_input_1\"", 1, true) ~= nil
+    and src:find("[\"printer\"] = \"kept_printer\"", 1, true) ~= nil
+    and src:find("[\"sensor_fwd_left\"] = \"new_fwd_left\"", 1, true) ~= nil
+    and src:find("[\"sensor_down_right\"] = \"new_down_right\"", 1, true) ~= nil, src)
+check("incremental: compatible after", not (needed()))
 
 -- ---------------------------------------------------------------- restore
 _G.fs, _G.peripheral, _G.term, _G.textutils = saved.fs, saved.peripheral, saved.term, saved.textutils

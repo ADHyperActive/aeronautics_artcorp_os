@@ -22,6 +22,15 @@ local pending = {} -- queued rotational-speed-controller writes, by prop
 local PROPS = { "FL", "FR", "RL", "RR" }
 HW.PROPS = PROPS
 
+-- Simulated optical sensors (peripheral type "optical_sensor"), assigned by
+-- the setup wizard like any other peripheral: four forward beams at
+-- different hull points plus three downward beams. Reads are plain cached
+-- peripheral calls (only setRange is mainThread=true, done once at connect).
+local SENSORS = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
+    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right" }
+HW.SENSORS = SENSORS
+local OPTICAL_RANGE = 400 -- blocks; matches simulated-server.toml optical_sensor_max_range
+
 function HW.init(ship)
     cfg = ship
 end
@@ -34,6 +43,22 @@ function HW.connect()
         if type(name) == "string" and name ~= "" and key ~= "kbd_computer" and not name:match("^%d+$") then
             local p = peripheral.wrap(name)
             if p then dev[key] = p else missing[#missing + 1] = key end
+        end
+    end
+    -- Optical sensors: raise any shorter per-sensor range to the ship's
+    -- look-ahead horizon once, here at connect (setRange is mainThread=true,
+    -- so it must never happen inside the 20 Hz control tick).
+    for _, k in ipairs(SENSORS) do
+        local d = dev[k]
+        if d and type(d.setRange) == "function" then
+            local cur
+            if type(d.getRange) == "function" then
+                local ok, v = pcall(d.getRange)
+                if ok and type(v) == "number" then cur = v end
+            end
+            if type(cur) ~= "number" or cur < OPTICAL_RANGE then
+                pcall(d.setRange, OPTICAL_RANGE)
+            end
         end
     end
     table.sort(missing)
@@ -236,6 +261,38 @@ function HW.proximity()
     stat("in_ms", now_ms() - t0, "in_n")
     if not ok or type(v) ~= "number" then return 0 end
     return U.clamp(math.floor(v), 0, 15)
+end
+
+-- Optical-sensor look-ahead: role -> { hit, distance, block, range } for
+-- every assigned sensor that answers; {} on ships fitted with none. The
+-- distance is the precise float from the CC peripheral (true world distance
+-- along the beam, sublevel-aware), not a 0-15 redstone level. nil distance
+-- means the beam hit nothing within its range.
+function HW.opticalSensors()
+    local out = {}
+    for _, k in ipairs(SENSORS) do
+        local d = dev[k]
+        if d and type(d.getDistance) == "function" then
+            local e = {}
+            local ok, v = pcall(d.getDistance)
+            if ok and type(v) == "number" then e.distance = v end
+            if type(d.hasHit) == "function" then
+                local ok2, h = pcall(d.hasHit)
+                if ok2 then e.hit = h == true end
+            end
+            if e.hit == nil then e.hit = e.distance ~= nil end
+            if type(d.getBlock) == "function" then
+                local ok3, b = pcall(d.getBlock)
+                if ok3 and type(b) == "string" and b ~= "" then e.block = b end
+            end
+            if type(d.getRange) == "function" then
+                local ok4, r = pcall(d.getRange)
+                if ok4 and type(r) == "number" then e.range = r end
+            end
+            out[k] = e
+        end
+    end
+    return out
 end
 
 -- ---------------------------------------------------------------- Sable

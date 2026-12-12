@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.66", "SENSE FAN", "setup wizard now asks only for peripherals it does not already know (known assignments kept, manual v2/wizard still forces a full re-setup); seven forward/down optical-sensor roles added for terrain look-ahead" },
     { "2.65", "DAMPED", "hold-lane damping raised (0.18 -> 0.6 thrust per m/s, clamp +-4) after live tuning on the ship showed the v2.62 gains still limit-cycled; a manual HOVER override now correctly beats the calculated hover at boot" },
     { "2.64", "BRIDGE START", "startup is a thin wrapper running bridge.lua and aeronautics_artcorp_os.lua side by side via parallel.waitForAny (bridge reconnects forever; the OS program is boot.lua under its new name)" },
     { "2.63", "BRIDGE", "startup opens the live websocket bridge to the pilot PC relay (reconnecting, alongside the OS) so the ship computer can be inspected/driven in real time" },
@@ -68,7 +69,7 @@ return {
     number = latest[1],
     keyword = latest[2],
     note = latest[3],
-    date = "2026-12-11",
+    date = "2026-12-12",
     history = history,
     -- "v2.41 AUTO START"
     label = "v" .. latest[1] .. " " .. latest[2],

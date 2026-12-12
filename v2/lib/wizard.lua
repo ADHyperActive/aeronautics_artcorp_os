@@ -49,6 +49,13 @@ local DESC = {
     controller_RR = "Rear-right propeller speed controller",
     controller_REAR = "Rear thruster speed controller",
     main_monitor = "HUD display monitor",
+    sensor_fwd_left = "Optical sensor: forward beam, left hull point",
+    sensor_fwd_right = "Optical sensor: forward beam, right hull point",
+    sensor_fwd_top = "Optical sensor: forward beam, top hull point",
+    sensor_fwd_bottom = "Optical sensor: forward beam, bottom hull point",
+    sensor_down_front = "Optical sensor: downward beam, front",
+    sensor_down_left = "Optical sensor: downward beam, left",
+    sensor_down_right = "Optical sensor: downward beam, right",
     printer = "Network printer (flight reports)",
     speaker = "Audio speaker",
 }
@@ -62,7 +69,11 @@ local ORDER = {
     output_REAR = 9,
     controller_FL = 9.1, controller_FR = 9.2, controller_RL = 9.3, controller_RR = 9.4,
     controller_REAR = 9.5,
-    main_monitor = 10, speaker = 11, printer = 12,
+    main_monitor = 10,
+    sensor_fwd_left = 10.1, sensor_fwd_right = 10.2, sensor_fwd_top = 10.3,
+    sensor_fwd_bottom = 10.4, sensor_down_front = 10.5, sensor_down_left = 10.6,
+    sensor_down_right = 10.7,
+    speaker = 11, printer = 12,
 }
 
 -- Seconds without a new device before the "is it connected?" hint.
@@ -228,6 +239,7 @@ local function expected(key)
     if key == "main_monitor" or key:match("monitor") then return "monitor" end
     if key == "printer" or key == "speaker" then return key end
     if key:match("^controller_") then return "Create_RotationSpeedController" end
+    if key:match("^sensor_") then return "optical_sensor" end
     if key:match("^input_") or key:match("^output_") or key:match("relay") then return "redstone_relay" end
 end
 
@@ -282,45 +294,100 @@ function Wiz.run(root, opts)
         { "   config v" .. tostring(ship.version), col.dim } }
     U.log("wizard: started (%s)", tostring(opts.why or "asked for"))
 
-    -- 1. a clean slate
+    -- Roles this computer already knows (a previous assignments file for
+    -- this config version) are kept as-is: a re-run only asks for the roles
+    -- still missing (e.g. optical sensors fitted later), instead of making
+    -- the player unplug and replug everything already assigned. opts.force
+    -- (the manual v2/wizard command) ignores the saved file and asks all.
+    local allSteps = Wiz.steps(ship)
+    -- (not `opts.force and nil or ...`: that idiom always yields the saved
+    -- table, because `true and nil` is nil and the `or` branch then wins)
+    local saved
+    if not opts.force then saved = Config.readAssignments(slot) end
+    local incremental = type(saved) == "table"
+        and tostring(saved.config_version) == tostring(ship.version)
+    local assign = { config_version = ship.version, ship_id = ship.id }
+    local kept = 0
+    if incremental then
+        for _, st in ipairs(allSteps) do
+            local name = saved[st.key]
+            if type(name) == "string" and name ~= "" then
+                assign[st.key] = name
+                kept = kept + 1
+            end
+        end
+        if type(saved.printer) == "string" and saved.printer ~= "" then assign.printer = saved.printer end
+    end
+    local steps = {}
+    for _, st in ipairs(allSteps) do
+        if not assign[st.key] then steps[#steps + 1] = st end
+    end
+
+    -- 1. a clean slate (full setup) or leave the known devices plugged in
     local lines = { shipline, {} }
     if opts.why then para(lines, "Why: " .. opts.why .. ".", col.warn) lines[#lines + 1] = {} end
-    para(lines, "This names every relay and the cockpit monitor as this computer sees them on its network.")
+    para(lines, "This names every peripheral as this computer sees it on its network.")
     lines[#lines + 1] = {}
-    para(lines, "Disconnect ALL modems from the computer first, so the scan starts clean. You reconnect them one at a time below.", col.accent)
-    lines[#lines + 1] = {}
-    para(lines, "When all modems are removed, press any key.", col.good)
+    if incremental then
+        para(lines, kept .. " of " .. #allSteps .. " roles are already known and stay as they are. Only the missing device(s) are asked for below.", col.accent)
+        lines[#lines + 1] = {}
+        para(lines, "Leave the known devices plugged in. Press any key to continue.", col.good)
+    else
+        para(lines, "Disconnect ALL modems from the computer first, so the scan starts clean. You reconnect them one at a time below.", col.accent)
+        lines[#lines + 1] = {}
+        para(lines, "When all modems are removed, press any key.", col.good)
+    end
     lines[#lines + 1] = {}
     para(lines, "(Ctrl+T stops the setup.)", col.dim)
     draw(lines)
     if not anyKey() then return "stop" end
 
-    -- 2. what is still on the network is ignored from now on
-    local known, baseline = {}, 0
+    -- 2. known assignments and whatever is still on the network are ignored
+    --    from now on (never taken as the device being asked for)
+    local known, baseline, keptNames = {}, 0, {}
+    for _, st in ipairs(allSteps) do
+        if assign[st.key] then keptNames[assign[st.key]] = true known[assign[st.key]] = true end
+    end
+    if assign.printer then keptNames[assign.printer] = true known[assign.printer] = true end
     for _, n in ipairs(names()) do
         known[n] = true
-        if not isModem(n) then baseline = baseline + 1 end
+        if not isModem(n) and not keptNames[n] then baseline = baseline + 1 end
     end
     U.log("wizard: %d device(s) already connected (ignored)", baseline)
+    if incremental then U.log("wizard: keeping %d known assignments, asking for %d", kept, #steps) end
 
-    local steps = Wiz.steps(ship)
     local rows = {}
-    for _, st in ipairs(steps) do rows[#rows + 1] = st end
+    local rowIndex = {}
+    for _, st in ipairs(allSteps) do
+        rows[#rows + 1] = st
+        rowIndex[st.key] = #rows
+        if assign[st.key] then
+            st.name, st.type = assign[st.key], typeOf(assign[st.key])
+            local want = expected(st.key)
+            st.odd = (st.type ~= nil and want ~= nil and not hasType(st.name, want)) or false
+        end
+    end
     local printer = { key = "printer", desc = DESC.printer, printer = true }
     rows[#rows + 1] = printer
-    local assign = { config_version = ship.version, ship_id = ship.id }
+    rowIndex.printer = #rows
+    if assign.printer then
+        printer.name, printer.type, printer.odd = assign.printer, typeOf(assign.printer), false
+    end
 
     local function screen(cur, prompt)
         local W, H = size()
+        local note = incremental and ("   " .. kept .. " known (kept), " .. baseline .. " other already on")
+            or ("   " .. baseline .. " already on (ignored)")
         local out = { { shipline[1], shipline[2], shipline[3],
-            { "   " .. baseline .. " already on (ignored)", col.dim } }, {} }
+            { note, col.dim } }, {} }
         -- the role list, scrolled so the current row shows
         local room = math.max(H - 1 - #out - #prompt - 1, 1)
         local top = 1
         if cur and #rows > room then top = math.max(1, math.min(cur - math.floor(room / 2), #rows - room + 1)) end
+        local kw = 14
+        for _, r in ipairs(rows) do if #r.key + 1 > kw and kw < 20 then kw = math.min(#r.key + 1, 20) end end
         for i = top, math.min(#rows, top + room - 1) do
             local r = rows[i]
-            local kw = 14
             if r.name then
                 local warn = r.odd and ("  (" .. tostring(r.type) .. "?)") or ""
                 out[#out + 1] = { { "  " .. fit(r.key, kw), col.good }, { r.name, col.name }, { warn, col.warn } }
@@ -364,7 +431,7 @@ function Wiz.run(root, opts)
             end
             return p
         end
-        screen(i, prompt())
+        screen(rowIndex[st.key], prompt())
         local got = newDevice(known) -- one that attached while the screen was drawn
         while not got do
             local e, a = pull()
@@ -374,11 +441,11 @@ function Wiz.run(root, opts)
                 if not got then
                     note = { known[a] and (a .. " was already there: ignored")
                         or (a .. " is a modem on the computer: ignored"), col.dim }
-                    screen(i, prompt())
+                    screen(rowIndex[st.key], prompt())
                 end
             elseif e == "timer" and a == hint_timer then
                 note = { "No new device yet - modem must be adjacent to the computer and right-clicked.", col.warn }
-                screen(i, prompt())
+                screen(rowIndex[st.key], prompt())
             end
         end
         if os.cancelTimer then pcall(os.cancelTimer, hint_timer) end
@@ -392,7 +459,7 @@ function Wiz.run(root, opts)
         table.sort(list)
         for _, n in ipairs(list) do if hasType(n, "printer") then return n end end
     end
-    local pn = findPrinter()
+    local pn = assign.printer or findPrinter()
     if not pn then
         local p = {
             { { " Optional: ", col.text }, { DESC.printer, col.accent } },
@@ -411,7 +478,8 @@ function Wiz.run(root, opts)
             end
         end
     end
-    if pn then take(printer, pn) else printer.skipped = true U.log("wizard: printer skipped") end
+    if assign.printer then U.log("wizard: printer kept = %s", assign.printer)
+    elseif pn then take(printer, pn) else printer.skipped = true U.log("wizard: printer skipped") end
 
     -- 5. write it, then the OS
     if not Config.writeAssignments(slot, assign) then

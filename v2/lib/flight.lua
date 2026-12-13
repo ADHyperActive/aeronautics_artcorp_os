@@ -1077,7 +1077,7 @@ function Flight:boot(where, gear)
     -- boot, so cargo changes are picked up; learnHover refines it in flight.
     local calc = self.ctl:calcHover(s.mass)
     if calc and type(self.t.manual_hover) ~= "number" then -- a manual HOVER step (main.lua) wins over the calculation
-        local base = self.t.ship.hover_throttle or 6
+        local base = self.t.ship.hover_throttle or 3.25
         local clamped = U.clamp(calc, base * 0.6, base * 1.5)
         self.ctl.hover = clamped
         self.atmos.base_hover = clamped

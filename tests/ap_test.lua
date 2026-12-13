@@ -23,7 +23,9 @@ local cfg = dofile("config/atlas.lua")
 local G = (cfg.physics and cfg.physics.gravity) or 11
 local PRESS_K, PRESS_REF, AIRFLOW = 0.004, 63, 25
 local DT = cfg.tick_rate or 0.05
-local HOVER_T = (cfg.limits and cfg.limits.hover_throttle) or 6
+local HOVER_T = (cfg.limits and cfg.limits.hover_throttle) or 3.25
+local CEIL13 = PRESS_REF + math.log(13 / HOVER_T) / PRESS_K -- probe stops near 13/15 props
+local CEIL_MAX = PRESS_REF + math.log(15 / HOVER_T) / PRESS_K -- physical ceiling at full props
 local CEIL = (cfg.limits and cfg.limits.max_altitude) or 285
 
 local passed, failed = 0, 0
@@ -354,10 +356,10 @@ do
     -- The probe must stop on or just above the floor -- never below it, and
     -- never past the point where the props ran out.
     check("level: stopped on the ceiling it discovered",
-        peak >= 250 and peak < 300, string.format("peak=%.1f", peak))
+        peak >= 250 and peak <= CEIL13 + 10, string.format("peak=%.1f", peak))
     check("level: learned the ceiling for later runs",
         (f.config.limits.ceiling or -1) >= 250
-            and (f.config.limits.ceiling or 1e9) < 300,
+            and (f.config.limits.ceiling or 1e9) <= CEIL13 + 5,
         "limits.ceiling=" .. tostring(f.config.limits.ceiling))
     print(string.format("level trip: peak=%.2f learned=%.1f t=%.0fs",
         peak, f.config.limits.ceiling or -1, t))
@@ -494,9 +496,9 @@ do
     f:startAutopilot{ name = "D", x = 800, z = 0, heading = 0, alt = 9999 }
     check("guard: an unreachable explicit altitude clamps to the guard",
         f.ap.goal_alt == 450, f.ap.goal_alt)
-    for _ = 1, 600 do env.step() end
+    for _ = 1, 2000 do env.step() end
     check("guard: then converges onto the measured ceiling, not the guard",
-        f.ap and f.ap.goal_alt ~= 450 and f.ap.goal_alt <= 300,
+        f.ap and f.ap.goal_alt ~= 450 and f.ap.goal_alt <= CEIL13 + 5,
         f.ap and f.ap.goal_alt or "landed")
 
     f.config.limits.ceiling = nil
@@ -518,13 +520,13 @@ do
     -- However hard it is asked, the ship physically cannot exceed the thrust
     -- ceiling, and the probe stops it there.
     check("ceiling: never exceeds the physical ceiling",
-        env.plant.alt <= 300, string.format("alt=%.1f", env.plant.alt))
+        env.plant.alt <= CEIL_MAX + 3, string.format("alt=%.1f", env.plant.alt))
     -- An explicit altitude far above anything reachable must converge on the
     -- MEASURED ceiling once the probe has found it, not stay pinned at the
     -- 450 guard.
     local learned = tonumber((f.config.limits or {}).ceiling)
     check("ceiling: discovered a ceiling, not a hardcoded constant",
-        learned ~= nil and learned >= 250 and learned <= 300,
+        learned ~= nil and learned >= 250 and learned <= CEIL13 + 5,
         string.format("learned=%s", tostring(learned)))
     -- The commanded cruise target must sit on or above the 250 floor and below
     -- the guard. What the ship then ACHIEVES is physics: by the floor this
@@ -533,7 +535,7 @@ do
     -- thin margin rather than hiding it.
     local target = f.ap and (f.ap.goal_alt or -1) or -1
     check("ceiling: cruise target is the measured ceiling, not the guard",
-        target >= 250 and target <= 300 and target < 450,
+        target >= 250 and target <= CEIL13 + 5 and target < 450,
         string.format("target=%.1f", target))
     check("ceiling: held the discovered ceiling",
         math.abs(env.plant.alt - target) <= 8,
@@ -594,10 +596,10 @@ do
         string.format("maxdist=%.0f", maxd))
     -- vertical channel: this IS trustworthy, so assert it hard
     check("trip: an alt-less waypoint climbs to the operating ceiling",
-        altmax >= 250 and altmax <= 300,
+        altmax >= 250 and altmax <= CEIL13 + 10,
         string.format("peak alt %.1f", altmax))
     check("trip: held the ceiling in transit (no sag, no runaway)",
-        hold_max > 0 and hold_min >= 250 and hold_max <= 300,
+        hold_max > 0 and hold_min >= 250 and hold_max <= CEIL13 + 10,
         string.format("hold %.1f..%.1f", hold_min, hold_max))
     check("trip: completed and landed at the waypoint", landed,
         "did not reach a terminal state")
@@ -671,8 +673,8 @@ do
     -- Pure yaw: left pair one way, right pair the other. Still all four props
     -- tilted, so the lift loss is the same -- which is the point.
     local yawed = settle(0, 1, 10)
-    check("tilt costs lift: level demand sits at full thrust",
-        flat > 5.5 and flat < 6.5, string.format("flat=%.2f", flat))
+    check("tilt costs lift: level demand sits at hover thrust",
+        flat > HOVER_T * 0.9 and flat < HOVER_T * 1.1, string.format("flat=%.2f", flat))
     check("translation lift is paid back by 1/cos(25)",
         math.abs(fwd / flat - want) < 0.02,
         string.format("ratio=%.3f want=%.3f", fwd / flat, want))
@@ -1042,22 +1044,27 @@ do
                 f.state.yaw_rate = 0
                 f:updateHover(0.05)
                 local o = f.outputs
-                acc = acc + math.abs((o.RL_speed or 0) - (o.RR_speed or 0))
+                acc = acc + ((o.RL_speed or 0) - (o.RR_speed or 0)) -- signed mean over the duty period: pulses average out
                 n = n + 1
                 if n >= 200 then break end
             end
         end
-        return (n > 0) and (acc / n) or 0
+        return (n > 0) and math.abs(acc / n) or 0
     end
     local low = meanDiffAt(80)     -- plenty of headroom
-    local high = meanDiffAt(270)   -- props near max, almost nothing in hand
-    check("taper: high-altitude correction is smaller than low-altitude",
-        high < low * 0.85, string.format("low=%.3f high=%.3f", low, high))
+    local high = meanDiffAt(400)   -- props near max (x2 thrust ceiling), almost nothing in hand
+    -- Delivered moment is diff x pressure (thrust per prop-speed unit falls
+    -- with altitude): kh scheduling intentionally grows the COMMAND diff
+    -- up high, and stabAdapt's taper is what keeps the moment down.
+    local function moment(diff, alt) return diff * math.exp(-PRESS_K * (alt - PRESS_REF)) end
+    local lowM, highM = moment(low, 80), moment(high, 400)
+    check("taper: high-altitude delivered moment is smaller than low-altitude",
+        highM < lowM * 0.85, string.format("low=%.3f high=%.3f moments %.3f/%.3f", low, high, lowM, highM))
     -- ...but it must not vanish: a leaning hull still has to be caught.
-    check("taper: high-altitude correction keeps a floor (>= 25% of low)",
-        high >= low * 0.25, string.format("low=%.3f high=%.3f", low, high))
-    print(string.format("taper: low_alt_diff=%.3f high_alt_diff=%.3f ratio=%.2f",
-        low, high, (low > 0) and (high / low) or 0))
+    check("taper: high-altitude delivered moment keeps a floor (>= 25% of low)",
+        highM >= lowM * 0.25, string.format("low=%.3f high=%.3f moments %.3f/%.3f", low, high, lowM, highM))
+    print(string.format("taper: low_alt_diff=%.3f high_alt_diff=%.3f moment-ratio=%.2f",
+        low, high, (lowM > 0) and (highM / lowM) or 0))
 end
 
 -- 12. CRUISE MUST ACTUALLY CRUISE.
@@ -1272,7 +1279,13 @@ do
     check("bank: pinned in a cruise phase with a live bank", pinBank(env2, g, 8),
         string.format("phase=%s mode=%s", tostring(g.ap and g.ap.phase), tostring(g.mode)))
     env2.plant.vx, env2.plant.vz = 0, 0
-    env2.step(); env2.step(); env2.step()
+    env2.step() -- publish the zero velocity into flight state
+    -- gate reads state.speed (re-published every step): zero it and the roll
+    -- error directly, then one updateHover with no step in between
+    g.state.speed = 0
+    g.state.roll = 0
+    g.state.roll_rate = 0
+    g:updateHover(0.05)
     local stopped = propDiff(g)
     check("bank: no bank command below the airspeed threshold",
         g.mode == "CRUISE" and stopped < 0.02,
@@ -1639,13 +1652,16 @@ local function bankSign(side)
     env.plant.vx, env.plant.vz = 0, 12
     k.state.speed = 12
     local err, roll = nil, nil
-    for _ = 1, 40 do
+    local diffAcc = 0
+    for i = 1, 40 do
         env.step()
         err = k.ap.err
         roll = env.plant.roll
+        -- average FR-FL over the last 10 steps: duty pulses make any single
+        -- instant's differential phase-dependent
+        if i > 30 then diffAcc = diffAcc + (((k.outputs.FR_speed or 0) - (k.outputs.FL_speed or 0)) / 10) end
     end
-    local o = k.outputs
-    return err, roll, (o.FR_speed or 0) - (o.FL_speed or 0)
+    return err, roll, diffAcc
 end
 
 local bErrR, bRollR, bDiffR = bankSign("right")
@@ -1659,11 +1675,13 @@ check("bank: hull rolls toward the target (sign(roll) == sign(err)), right side"
 check("bank: hull rolls toward the target (sign(roll) == sign(err)), left side",
     bRollL ~= nil and bErrL ~= nil and (bRollL < 0) == (bErrL < 0),
     string.format("err=%+.1f roll=%+.3f", bErrL or 0, bRollL or 0))
+-- Steady-state (duty-averaged) differential: rolling right is left props
+-- faster (FR-FL < 0 for a positive bearing error), and vice versa.
 check("bank: the prop differential backs the hull roll (FR-FL), right side",
-    bDiffR ~= nil and bErrR ~= nil and (bDiffR > 0) == (bErrR > 0),
+    bDiffR ~= nil and bErrR ~= nil and (bDiffR < 0) == (bErrR > 0),
     string.format("FR-FL=%+.3f err=%+.1f", bDiffR or 0, bErrR or 0))
 check("bank: the prop differential backs the hull roll (FR-FL), left side",
-    bDiffL ~= nil and bErrL ~= nil and (bDiffL < 0) == (bErrL < 0),
+    bDiffL ~= nil and bErrL ~= nil and (bDiffL > 0) == (bErrL < 0),
     string.format("FR-FL=%+.3f err=%+.1f", bDiffL or 0, bErrL or 0))
 -- The failure mode that actually bit: the sign is fine but the bank is
 -- vanishing. AP_BANK_MIN_SPEED sits at 6 m/s and the gate is

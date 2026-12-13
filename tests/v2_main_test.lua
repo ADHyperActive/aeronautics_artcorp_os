@@ -321,7 +321,7 @@ check("tune: PITCH KP +15% persisted to tune_local.lua",
 check("tune: step logged", (files["v2/data/log.txt"] or ""):find("tune: PITCH KP", 1, true) ~= nil)
 check("tune: HOVER +15% persisted as manual_hover",
     (states.tune_snapshot or ""):find("manual_hover", 1, true) ~= nil, states.tune_snapshot)
-check("tune: HOVER step logged", (files["v2/data/log.txt"] or ""):find("tune: HOVER = 6.9", 1, true) ~= nil)
+check("tune: HOVER step logged", (files["v2/data/log.txt"] or ""):find("tune: HOVER = 3.73", 1, true) ~= nil)
 check("tune: DEFAULTS removes tune_local again", files["v2/data/tune_local.lua"] == nil)
 check("numpad: typed 102 RPM persisted as manual_hover",
     (states.pad_snapshot or ""):find("manual_hover", 1, true) ~= nil, states.pad_snapshot)

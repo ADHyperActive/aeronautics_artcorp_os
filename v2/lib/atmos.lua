@@ -167,7 +167,7 @@ function Atmos:fromTable(t)
     -- low lift as the hover speed. exp(ln) must stay within [ref/4, 20]:
     -- the top of that range is observe()'s own cap, since a legitimate
     -- near-ceiling band can hover right up against the 15-unit cap.)
-    local ref = (self.t and self.t.ship and self.t.ship.hover_throttle) or self.base_hover or 6
+    local ref = (self.t and self.t.ship and self.t.ship.hover_throttle) or self.base_hover or 3.25
     local kept = 0
     for _, b in ipairs(t.bands) do
         if type(b.i) == "number" and type(b.ln) == "number" and type(b.w) == "number"

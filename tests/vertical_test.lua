@@ -7,7 +7,7 @@
 --
 -- The controller must: hold a hover, track altitude steps with bounded
 -- overshoot, reject a vertical disturbance, and never exceed the physical
--- ceiling (~y293: where max cmd 15 no longer beats gravity).
+-- ceiling (~y445 at x2 thrust: where max cmd 15 no longer beats gravity).
 --
 -- Run from repo root: lua5.4 tests/vertical_test.lua
 -- (also runs via tests/run.py under lupa)
@@ -20,7 +20,7 @@ local cfg = dofile("config/atlas.lua")
 local G = (cfg.physics and cfg.physics.gravity) or 11
 local PRESS_K, PRESS_REF, AIRFLOW = 0.004, 63, 25
 local DT = cfg.tick_rate or 0.05
-local HOVER_T = (cfg.limits and cfg.limits.hover_throttle) or 6
+local HOVER_T = (cfg.limits and cfg.limits.hover_throttle) or 3.25
 
 local passed, failed = 0, 0
 local function check(name, cond, detail)
@@ -179,15 +179,16 @@ check("disturbance: altitude recovered", math.abs(e2.plant.alt - 150) <= 4.0,
 check("disturbance: velocity settled", math.abs(e2.plant.v) <= 2.0,
     string.format("v=%.2f", e2.plant.v))
 
--- 5. Ceiling: unreachable target -> physical limit, never past ~y300
+-- 5. Ceiling: unreachable target -> physical limit, never past it
+local ceilY = PRESS_REF + math.log(15 / HOVER_T) / PRESS_K
 local e3 = makeEnv(260)
 e3.flight.targets.altitude = 500
 local over = false
 for _ = 1, 1500 do
     e3.step()
-    if not finite(e3.plant.alt) or e3.plant.alt > 296 then over = true end
+    if not finite(e3.plant.alt) or e3.plant.alt > ceilY + 3 then over = true end
 end
-check("ceiling: never exceeds ~y293", not over,
+check(string.format("ceiling: never exceeds ~y%.0f", ceilY), not over,
     string.format("alt=%.2f", e3.plant.alt))
 check("ceiling: still climbed toward ceiling", e3.plant.alt >= 270,
     string.format("alt=%.2f", e3.plant.alt))
@@ -251,12 +252,12 @@ check("pitch: bounded during climb", climb_mean <= 6,
 --    den=0.68x of the moment — exactly the "noses up on the climb and
 --    never corrects" bug. The duty phase train is identical in both
 --    cases, so the ratio is deterministic to float precision.
-local e6 = makeEnv(150, 0, 0)
+local e6 = makeEnv(300, 0, 0) -- high enough that base speed (x2 thrust) never floor-clips at this pitch error
 local fl6 = e6.flight
 fl6.landed = false
 fl6.state = e6.state -- Flight.new caches its own copy; point it at ours
 local function meanDiff(climb_rate)
-    local acc, m, min_fl = 0, 0, 15
+    local acc, m, min_fl, fl_hist = 0, 0, 15, {}
     for i = 1, 800 do
         e6.state.climb_rate = climb_rate
         e6.state.pitch = -3.5
@@ -269,7 +270,15 @@ local function meanDiff(climb_rate)
             local rear = ((o.RL_speed or 0) + (o.RR_speed or 0)) / 2
             acc = acc + math.abs(front - rear)
             m = m + 1
-            if (o.FL_speed or 0) < min_fl then min_fl = o.FL_speed end
+            -- floor clip = steady-state clipping, not instantaneous duty
+            -- pulses: track the 10-sample rolling average of FL speed
+            fl_hist[#fl_hist + 1] = o.FL_speed or 0
+            if #fl_hist > 10 then table.remove(fl_hist, 1) end
+            if #fl_hist == 10 then
+                local s = 0
+                for _, v in ipairs(fl_hist) do s = s + v end
+                if s / 10 < min_fl then min_fl = s / 10 end
+            end
         end
     end
     return acc / m, min_fl, fl6.outputs.speed

@@ -398,7 +398,7 @@ end
 
 local function hoverDefault()
     local t = app.cfg and app.cfg.tune
-    return t and t.ship and t.ship.hover_throttle or 6
+    return t and t.ship and t.ship.hover_throttle or 3.25
 end
 
 local function tunedList()

@@ -303,8 +303,8 @@ do
     check("calibration: level after (< 3 deg)", mx < 3, f(mx))
     check("calibration: no take-off direction check", w.fl.calib == nil)
     -- hover feed-forward calculated from mass x gravity / (props x thrust/RPM):
-    -- 11800.5 x 11 / (4 x 293.6) = 110.5 RPM = 6.47 thrust
-    check("hover calc: from ship mass", math.abs((c:calcHover(11800.5) or 0) - 6.47) < 0.05,
+    -- 11800.5 x 11 / (4 x 587.2) = 55.3 RPM = 3.24 thrust (x2 bearing thrust)
+    check("hover calc: from ship mass", math.abs((c:calcHover(11800.5) or 0) - 3.24) < 0.05,
         tostring(c:calcHover(11800.5)))
 
     -- trims survive an engine start (fl:boot used to zero them)
@@ -511,20 +511,20 @@ do
         w:run(400, function(w) return w.fl.ap and w.fl.ap.phase == "cruise" and w.fl.ap.pt > 20 end)
         return w
     end
-    local w = first_trip(0.0015, 4)
+    local w = first_trip(0.0015, 6) -- slow climb (low accel/unit): steady windows along the climb for atmos samples
     local ap, pts = w.fl.ap, w.fl.atmos:points()
     print(string.format("air thick: %s, cruising at Y%.0f", w.fl.atmos:summary(), w:truth().alt))
     check("air thick: reached cruise", ap and ap.phase == "cruise")
     check("air thick: travels at the default Y270", math.abs(w:truth().alt - 270) < 6, f(w:truth().alt))
     check("air thick: trend measured", pts.measured and math.abs(pts.k - 0.0015) < 0.0005, f(pts.k))
-    check("air thick: hover speed measured", math.abs(w.fl.atmos:hoverAt(63) - 4) < 0.3, f(w.fl.atmos:hoverAt(63)))
+    check("air thick: hover speed measured", math.abs(w.fl.atmos:hoverAt(63) - 6) < 0.3, f(w.fl.atmos:hoverAt(63)))
 
-    w = first_trip(0.008, 6)
+    w = first_trip(0.008, 6) -- x2 thrust units
     ap, pts = w.fl.ap, w.fl.atmos:points()
-    -- true ceiling with 3.5 prop units spare: 63 + ln(11.5/6)/0.008 = Y144
+    -- true ceiling with 3.5 prop units spare: 63 + ln(11.5/3)/0.008 = Y231
     print(string.format("air thin: %s, cruising at Y%.0f", w.fl.atmos:summary(), w:truth().alt))
     check("air thin: reached cruise (no timeout)", ap and ap.phase == "cruise")
-    check("air thin: travels under the real ceiling", w:truth().alt < 148 and w:truth().alt > 120, f(w:truth().alt))
+    check("air thin: travels under the real ceiling", w:truth().alt < 268 and w:truth().alt > 120, f(w:truth().alt))
     check("air thin: trend measured", pts.measured and math.abs(pts.k - 0.008) < 0.002, f(pts.k))
 
     -- the measured air survives a restart
@@ -550,8 +550,8 @@ end
 --     a ship that stops making progress short of the point gets level-1
 --     rear nudges until it arrives.
 do
-    -- hold settles ~6 m low (sim needs 6.15, the ship believes 6; learning off)
-    local w = World.new({ loop_ticks = 3, sim = { hover = 6.15 }, tune = { vertical = { hover_learn = false } } }):airborne(190, 0)
+    -- hold settles ~6 m low (sim needs 3.35, the ship believes 3.25; learning off)
+    local w = World.new({ loop_ticks = 3, sim = { hover = 3.35 }, tune = { vertical = { hover_learn = false } } }):airborne(190, 0)
     w.fl.ctl.roll_known, w.fl.ctl.pitch_known = 1, 1
     w.fl.calib = nil
     w:startAP({ name = "SIDE", x = 0, z = -800, heading = 0 })

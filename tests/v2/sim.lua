@@ -60,7 +60,7 @@ function Sim.quatFromHeading(hdg, pitch, roll)
 end
 
 local DEFAULTS = {
-    g = 11, hover = 6, airflow = 25, press_k = 0.004, press_ref = 63,
+    g = 11, hover = 3.25, airflow = 25, press_k = 0.004, press_ref = 63,
     -- m^2 about body x(roll) y(yaw) z(pitch). Matched to the real ship's
     -- flight data (v2.9 log): roll reacts ~13 deg/s^2 per prop unit, so the
     -- roll axis is light; pitch is heavier (long hull).
@@ -148,9 +148,9 @@ function Sim:install(cfg)
         end,
         getAngularVelocity = function() return { x = 0, y = 0, z = 0 } end,
         -- mass consistent with the plant: p.hover thrust at press_ref is
-        -- p.hover/15*256 RPM x 4 props x 293.6 pN/RPM, divided by g=11 --
-        -- so Ctl:calcHover(mass) recovers p.hover exactly
-        getMass = function() return sim.p.hover / 15 * 256 * 4 * 293.6 / 11 end,
+        -- p.hover/15*256 RPM x 4 props x 587.2 pN/RPM (x2 bearing thrust),
+        -- divided by g=11 -- so Ctl:calcHover(mass) recovers p.hover exactly
+        getMass = function() return sim.p.hover / 15 * 256 * 4 * 587.2 / 11 end,
     }
     os.clock = function() return sim.t end
 end

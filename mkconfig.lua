@@ -10,7 +10,7 @@ local DEFAULT_LIMITS = {
     max_speed = 80, max_altitude = 450, min_altitude = 0,  -- operator safety cap only; the flight ceiling is discovered at runtime
     max_tilt = 15, max_climb_rate = 10, max_descent_rate = 5,
     hover_speed = 2, tilt_max = 12, hover_min_speed = 0, hover_max_speed = 15,
-    hover_throttle = 6,
+    hover_throttle = 3.25, -- x2 bearing-thrust config
     land_descent_rate = 12.0, alt_step = 5,
     cruise_rear = 12, cruise_ramp = 8, cruise_speed_deadband = 1.5,
     landed_creep = 1,

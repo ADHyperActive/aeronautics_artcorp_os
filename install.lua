@@ -105,6 +105,28 @@ local function mergeOptionalRoles(localText)
     return localText:sub(1, e) .. newInner .. localText:sub(closeAt)
 end
 
+-- The local atlas text with the x2-thrust constants (hover_throttle /
+-- prop_thrust_rpm in limits) updated, or nil when already current. A
+-- preserved live atlas predates the x2 bearing-thrust config (and may lack
+-- prop_thrust_rpm entirely); its old constants would keep the OS calculating
+-- hover for the old thrust.
+local function patchThrustConstants(localText)
+    local out = localText
+    local a, b = out:find("prop_thrust_rpm%s*=%s*293%.6")
+    if a then out = out:sub(1, a) .. "prop_thrust_rpm = 587.2" .. out:sub(b + 1) end
+    if not out:find("prop_thrust_rpm", 1, true) then
+        local _, hb = out:find("hover_throttle%s*=%s*[%d%.]+,")
+        if hb then
+            out = out:sub(1, hb) .. "\n        prop_thrust_rpm = 587.2, -- pN/RPM per lift prop (x2 bearing thrust)" .. out:sub(hb + 1)
+        end
+    end
+    if out:find("hover_throttle%s*=%s*6,") then
+        out = out:gsub("hover_throttle%s*=%s*6,", "hover_throttle = 3.25,")
+    end
+    if out ~= localText then return out end
+    return nil
+end
+
 print("=============================")
 print("   ArtCorp Flight OS Installer")
 print("   Flight Stabilization")
@@ -202,8 +224,10 @@ for _, pair in ipairs(files) do
                     local lf = fs.open(filepath, "r")
                     local localText = lf and lf.readAll() or nil
                     if lf then lf.close() end
-                    local merged = localText and mergeOptionalRoles(localText)
-                    if merged then downloaded[filepath] = merged end
+                    local patched = localText and patchThrustConstants(localText) or localText
+                    local merged = patched and mergeOptionalRoles(patched)
+                    if merged then downloaded[filepath] = merged
+                    elseif patched ~= localText then downloaded[filepath] = patched end
                 else
                     downloaded[filepath] = content
                 end

@@ -160,8 +160,8 @@ return {
         hover_max_speed = 15,
         -- Thrust that cancels m*g at rest (feedforward). Must be accurate or
         -- the integral has to make up the difference (slow drift then overshoot).
-        hover_throttle = 6,
-        prop_thrust_rpm = 293.6, -- pN of thrust per RPM per lift prop at reference density (75,172.5 pN at 256 RPM)
+        hover_throttle = 3.25, -- x2 bearing-thrust config: half the units of the old 6
+        prop_thrust_rpm = 587.2, -- pN/RPM per lift prop at reference density (150,345 pN at 256 RPM, x2 config)
         land_descent_rate = 12.0,
         alt_step = 5,
         cruise_rear = 12,

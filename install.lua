@@ -71,8 +71,8 @@ end
 -- preserved atlas predates them and the wizard would never offer their
 -- setup steps without them.
 local MERGE_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
-    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right",
-    "speaker", "radar", "radar_down" }
+    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear",
+    "speaker" }
 
 local function isLiveConfig(path)
     return path == "config/atlas.lua" and fs.exists("config/assignments_atlas.lua")
@@ -90,6 +90,9 @@ local function mergeOptionalRoles(localText)
     if not closeAt then return nil end
     local inner = localText:sub(e + 1, closeAt - 1)
     local fixed = inner:gsub('"%s+"', '", "')
+    -- radars removed in v2.79: strip their entries from preserved atlases
+    fixed = fixed:gsub('"radar_down",%s*', ''):gsub('"radar",%s*', '')
+        :gsub('%s*,%s*"radar_down"', ''):gsub('%s*,%s*"radar"', '')
     local missing = {}
     for _, k in ipairs(MERGE_ROLES) do
         if not localText:find('"' .. k .. '"', 1, true) then missing[#missing + 1] = '"' .. k .. '"' end

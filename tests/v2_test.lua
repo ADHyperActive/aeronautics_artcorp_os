@@ -794,26 +794,6 @@ do
     fl.ap = nil
     local quiet = fl:terrainScan(s, 0.05)
     check("terrain: inert without autopilot", fl.terrain == nil and quiet == nil)
-    -- radar contact (any kind) competes like a forward beam
-    local savedRadar = HW.radar
-    HW.radar = function() return { kind = "terrain", distance = 100, closing = 20 } end
-    readings = {}
-    fl.ap = { update = function() return { alt = 270, heading = 0 } end, cancel = function() end }
-    floor = fl:terrainScan(s, 0.05)
-    check("terrain: radar contact threatens like a forward beam",
-        fl.terrain ~= nil and fl.terrain.key == "radar" and math.abs((floor or 0) - 315) < 0.01,
-        fl.terrain and fl.terrain.key)
-    -- a downward radar is an altimeter: clearance only, never a threat
-    HW.radar = function(role)
-        if role == "radar_down" then return { kind = "terrain", distance = 42, closing = 20 } end
-        return nil
-    end
-    readings = {}
-    fl.terrain, fl.terrain_tgt, fl.obstacle_mem = nil, nil, nil
-    fl:terrainScan(s, 0.05)
-    check("terrain: down radar is clearance only, never an obstacle",
-        fl.terrain == nil and fl.clearance == 42, fl.clearance)
-    HW.radar = savedRadar
     HW.opticalSensors = savedSensors
 end
 
@@ -963,21 +943,24 @@ do
             local function atlasText(listInner)
                 return "return {\n  optional_peripherals = { " .. listInner .. " },\n}\n"
             end
-            local out = fn(atlasText('"speaker", "radar"'))
+            local out = fn(atlasText('"speaker"'))
             check("installer merge: no-trailing-comma list gains roles with comma",
-                out ~= nil and load(out) ~= nil and out:find('"radar",', 1, true) ~= nil
-                and out:find('"radar_down"', 1, true) ~= nil, out)
+                out ~= nil and load(out) ~= nil and out:find('"speaker",', 1, true) ~= nil
+                and out:find('"sensor_down_rear"', 1, true) ~= nil, out)
             out = fn(atlasText('"speaker", "radar",'))
             check("installer merge: trailing comma gets no double comma",
                 out ~= nil and load(out) ~= nil and out:find(",,", 1, true) == nil, out)
-            out = fn(atlasText('"radar"  "radar_down"'))
+            out = fn(atlasText('"sensor_fwd_left"  "sensor_fwd_right"'))
             check("installer merge: missing comma between entries healed",
-                out ~= nil and load(out) ~= nil and out:find('"radar", "radar_down"', 1, true) ~= nil, out)
+                out ~= nil and load(out) ~= nil and out:find('"sensor_fwd_left", "sensor_fwd_right"', 1, true) ~= nil, out)
             local all = {}
             for _, k in ipairs(roles) do all[#all + 1] = '"' .. k .. '"' end
             check("installer merge: complete list untouched", fn(atlasText(table.concat(all, ", "))) == nil)
             check("installer merge: complete list with trailing comma untouched",
                 fn(atlasText(table.concat(all, ", ") .. ",")) == nil)
+            out = fn(atlasText(table.concat(all, ", ") .. ', "radar", "radar_down"'))
+            check("installer merge: radar entries stripped from live atlases",
+                out ~= nil and load(out) ~= nil and out:find('"radar"', 1, true) == nil, out)
         end
     end
 end

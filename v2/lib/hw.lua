@@ -24,10 +24,11 @@ HW.PROPS = PROPS
 
 -- Simulated optical sensors (peripheral type "optical_sensor"), assigned by
 -- the setup wizard like any other peripheral: four forward beams at
--- different hull points plus three downward beams. Reads are plain cached
+-- different hull points plus four downward beams. Reads are plain cached
 -- peripheral calls (only setRange is mainThread=true, done once at connect).
 local SENSORS = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
-    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right" }
+    "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right",
+    "sensor_down_rear" }
 HW.SENSORS = SENSORS
 local OPTICAL_RANGE = 400 -- blocks; matches simulated-server.toml optical_sensor_max_range
 
@@ -295,22 +296,8 @@ function HW.opticalSensors()
     return out
 end
 
--- Radar Mk.1 contact (Create Avionics): { kind, distance, closing, name?,
--- range? } or nil when no radar is assigned / no contact. kind is
--- "terrain" | "ship" | "obstructed". getContact/getRange are bare
--- @LuaFunction cache reads (not mainThread), safe in the control tick.
-function HW.radar(role)
-    local d = dev[role or "radar"]
-    if not d or type(d.getContact) ~= "function" then return nil end
-    local ok, c = pcall(d.getContact)
-    if not ok or type(c) ~= "table" then return nil end
-    local out = { kind = c.kind, distance = c.distance, closing = c.closingSpeed, name = c.name }
-    if type(d.getRange) == "function" then
-        local okr, r = pcall(d.getRange)
-        if okr and type(r) == "number" then out.range = r end
-    end
-    return out
-end
+-- (Radar Mk.1 roles removed in v2.79: contact false positives outweighed
+-- their value; obstacle detection is optical-only again.)
 
 -- ------------------------------------------------------------- speaker alarm
 --

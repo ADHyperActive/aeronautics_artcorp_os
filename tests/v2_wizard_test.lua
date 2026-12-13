@@ -107,7 +107,7 @@ local steps = Wiz.steps(ship)
 local order = {}
 for _, st in ipairs(steps) do order[#order + 1] = st.key end
 check("steps: the original order", table.concat(order, " ") ==
-    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR controller_REAR main_monitor sensor_fwd_left sensor_fwd_right sensor_fwd_top sensor_fwd_bottom sensor_down_front sensor_down_left sensor_down_right speaker radar radar_down",
+    "input_1 input_2 aux_relay engine_relay output_FL output_FR output_RL output_RR output_REAR controller_FL controller_FR controller_RL controller_RR controller_REAR main_monitor sensor_fwd_left sensor_fwd_right sensor_fwd_top sensor_fwd_bottom sensor_down_front sensor_down_left sensor_down_right sensor_down_rear speaker",
     table.concat(order, " "))
 check("steps: the original descriptions", steps[4].desc == "Engine relay: LEFT=start, RIGHT=clutch; front/back=tab up/down"
     and steps[15].desc == "HUD display monitor" and steps[16].key == "sensor_fwd_left")
@@ -151,8 +151,7 @@ local WORLD = {
     sensor_down_front = "optical_sensor_5", sensor_down_left = "optical_sensor_6",
     sensor_down_right = "optical_sensor_7",
     speaker = "speaker_0",
-    radar = "radar_0",
-    radar_down = "radar_1",
+    sensor_down_rear = "optical_sensor_8",
 }
 local shots = {}
 local function step(fn) script[#script + 1] = fn end
@@ -189,9 +188,8 @@ step(plug(WORLD.sensor_fwd_bottom, "optical_sensor"))
 step(plug(WORLD.sensor_down_front, "optical_sensor"))
 step(plug(WORLD.sensor_down_left, "optical_sensor"))
 step(plug(WORLD.sensor_down_right, "optical_sensor"))
+step(plug(WORLD.sensor_down_rear, "optical_sensor"))
 step(plug(WORLD.speaker, "speaker"))
-step(plug(WORLD.radar, "radar"))
-step(plug(WORLD.radar_down, "radar"))
 step(function() shots.printer = T.text() net.printer_0 = "printer" return { "peripheral", "printer_0" } end)
 step(function() shots.done = T.text() return { "timer", timers[#timers].id } end)
 
@@ -202,7 +200,7 @@ check("intro: disconnect all modems first", shots.intro and shots.intro:find("Di
 check("intro: any key", shots.intro and shots.intro:find("When all modems are removed, press any key.", 1, true) ~= nil)
 check("intro: says why", shots.intro and shots.intro:find("no peripheral assignments yet", 1, true) ~= nil)
 check("intro: names the ship", shots.intro and shots.intro:find("Ship: Atlas", 1, true) ~= nil)
-check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/25] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
+check("step 1: asks for the WASD relay", shots.first and shots.first:find("[1/24] Connect: Typewriter relay for WASD keys", 1, true) ~= nil, shots.first)
 check("step 1: plug in, right-click", shots.first and shots.first:find("Plug in this device's modem, then right-click it.", 1, true) ~= nil)
 check("step 1: the drive left on is counted and ignored", shots.first and shots.first:find("1 already on (ignored)", 1, true) ~= nil, shots.first)
 check("step 1: the role list shows what comes", shots.first and shots.first:find("controller_FL", 1, true) ~= nil
@@ -210,7 +208,7 @@ check("step 1: the role list shows what comes", shots.first and shots.first:find
 check("re-clicked old device: ignored, said so", shots.ignored and shots.ignored:find("drive_0 was already there: ignored", 1, true) ~= nil, shots.ignored)
 check("hint after a while", shots.hint and shots.hint:find("No new device yet", 1, true) ~= nil, shots.hint)
 check("modem on the computer: ignored, said so", shots.modem and shots.modem:find("left is a modem on the computer: ignored", 1, true) ~= nil, shots.modem)
-check("step 15: the monitor", shots.monitor and shots.monitor:find("[15/25] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
+check("step 15: the monitor", shots.monitor and shots.monitor:find("[15/24] Connect: HUD display monitor", 1, true) ~= nil, shots.monitor)
 check("wrong type: flagged on screen", shots.props and shots.props:find("drive_1  (drive?)", 1, true) ~= nil, shots.props)
 check("printer step: offered", shots.printer and shots.printer:find("Network printer (flight reports)", 1, true) ~= nil
     and shots.printer:find("Press S to skip", 1, true) ~= nil, shots.printer)
@@ -246,7 +244,7 @@ net = { back = "modem" }
 T = TermF.new()
 _G.term = T.api
 script = { key(28) }
-for i, k in ipairs(order) do script[#script + 1] = plug("dev_" .. i, k == "main_monitor" and "monitor" or k == "speaker" and "speaker" or k:match("^radar") and "radar" or k:match("^controller_") and "Create_RotationSpeedController" or k:match("^sensor_") and "optical_sensor" or "redstone_relay") end
+for i, k in ipairs(order) do script[#script + 1] = plug("dev_" .. i, k == "main_monitor" and "monitor" or k == "speaker" and "speaker" or k:match("^controller_") and "Create_RotationSpeedController" or k:match("^sensor_") and "optical_sensor" or "redstone_relay") end
 script[#script + 1] = function() return { "peripheral", "drive_5" } end -- not a printer, not on the net: nothing
 script[#script + 1] = key(31) -- S
 script[#script + 1] = key(28) -- any key: start now
@@ -302,7 +300,6 @@ _G.term = T.api
 local function keptType(k)
     if k == "main_monitor" then return "monitor" end
     if k == "speaker" then return "speaker" end
-    if k:match("^radar") then return "radar" end
     if k:match("^sensor_") then return "optical_sensor" end
     if k:match("^controller_") then return "Create_RotationSpeedController" end
     return "redstone_relay"
@@ -339,7 +336,7 @@ check("incremental: kept assignments preserved, new ones merged", src:find("[\"i
 check("incremental: compatible after", not (needed()))
 
 -- ---------------------------------------------------------------- skip the speaker
--- The speaker (and radar) steps are skippable (S): a saved "" records none
+-- The speaker step is skippable (S): a saved "" records none
 -- fitted, and compatible() then accepts it -- boot never blocks on either.
 reset()
 T = TermF.new()
@@ -347,7 +344,7 @@ _G.term = T.api
 local seed2 = { "return { config_version = \"1.4\"," }
 net = { back = "modem", drive_0 = "drive", kept_printer = "printer" }
 for _, k in ipairs(order) do
-    if k ~= "speaker" and k ~= "radar" and k ~= "radar_down" then
+    if k ~= "speaker" then
         seed2[#seed2 + 1] = string.format("[%q] = \"kept_%s\",", k, k)
         net["kept_" .. k] = keptType(k)
     end
@@ -358,8 +355,6 @@ shots = {}
 script = {}
 step(function() shots.spkIntro = T.text() return { "key", 28 } end)
 step(function() shots.spkFirst = T.text() return { "key", 31 } end) -- S: skip the speaker
-step(function() shots.rdrFirst = T.text() return { "key", 31 } end) -- S: skip the radar
-step(function() shots.rdrDFirst = T.text() return { "key", 31 } end) -- S: skip the down radar
 step(function() shots.spkDone = T.text() return { "key", 28 } end)
 r = Wiz.run("v2", {})
 check("speaker skip: ready after S", r == "ready" and #script == 0, tostring(r) .. " " .. #script)
@@ -367,12 +362,6 @@ check("speaker skip: prompt offers the skip", shots.spkFirst ~= nil
     and flat(shots.spkFirst):find("Press S to skip", 1, true) ~= nil, shots.spkFirst)
 src = files["config/assignments_atlas.lua"] or ""
 check("speaker skip: recorded as none fitted", src:find("[\"speaker\"] = \"\"", 1, true) ~= nil, src)
-check("radar skip: prompt offers the skip", shots.rdrFirst ~= nil
-    and flat(shots.rdrFirst):find("Press S to skip", 1, true) ~= nil, shots.rdrFirst)
-check("radar skip: recorded as none fitted", src:find("[\"radar\"] = \"\"", 1, true) ~= nil, src)
-check("down radar skip: prompt offers the skip", shots.rdrDFirst ~= nil
-    and flat(shots.rdrDFirst):find("Press S to skip", 1, true) ~= nil, shots.rdrDFirst)
-check("down radar skip: recorded as none fitted", src:find("[\"radar_down\"] = \"\"", 1, true) ~= nil, src)
 check("speaker skip: compatible after (boot never blocks)", not (needed()))
 
 -- ---------------------------------------------------------------- restore

@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.80", "MULTI KBD", "multiple keyboard computers supported by auto-discovery: asks broadcast to every online kbd unit, the first answers win, the ship broadcasts 'taken' so the other keyboards stand down instead of hanging on a dead prompt, and kbd.lua checks for 'taken' between fields and while awaiting confirmation" },
     { "2.79", "RADAR GONE", "both Radar Mk.1 roles removed (contact false positives outweighed their value): obstacle detection is optical-only again, a fourth downward optical sensor (rear) joins the altimeter array, and the installer strips radar entries from live atlases" },
     { "2.78", "HOLD FAST", "further stabilization: attitude rate damping boosts up to 1.5x past 20 deg of error (kills swing-through momentum before it becomes a flip, inactive in normal hover/cruise), and the allocator reserve slope grows 0.5 -> 0.65 of differential demand (clamp 2..7) so saturated climbs keep more attitude authority" },
     { "2.77", "TWICE THRUST", "code adjusted for the x2 prop-bearing thrust config: prop_thrust_rpm 293.6 -> 587.2 and hover_throttle 6 -> 3.25 (calculated hover halves to ~55 RPM / 3.24 units on Atlas), the installer patches both constants into live atlases (inserting prop_thrust_rpm where missing), and the test sim plant mirrors the x2 thrust" },

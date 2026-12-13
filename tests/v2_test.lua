@@ -991,5 +991,61 @@ do
         string.format("pD=%.2f rD=%.2f", small.pD, smallR.rD))
 end
 
+-- 29. Multi-keyboard link: several kbd computers auto-register by hello,
+--     asks broadcast to all of them, the first answers win (the rest are
+--     told "taken" / nacked), and a prompt whose keyboards all go offline
+--     cancels so the next ask can fail over.
+do
+    local savedRednet, savedPeripheral, savedClock = _G.rednet, _G.peripheral, os.clock
+    local now = 100
+    local sent, cast = {}, {}
+    _G.rednet = {
+        open = function() return true end,
+        send = function(id, msg) sent[#sent + 1] = { id = id, msg = msg } return true end,
+        broadcast = function(msg) cast[#cast + 1] = msg return true end,
+    }
+    _G.peripheral = {
+        getNames = function() return { "back" } end,
+        getType = function() return "modem" end,
+        call = function() return true end,
+    }
+    os.clock = function() return now end
+    local Link = dofile("v2/lib/link.lua")
+    local function hello(id) Link.onRednet(id, { proto = "artkbd", op = "hello" }) end
+    hello(11) -- t=100
+    now = 101
+    hello(22)
+    check("kbd: two keyboards registered, freshest preferred",
+        Link.count() == 2 and Link.best() == 22 and Link.online(),
+        string.format("count=%s best=%s", Link.count(), Link.best()))
+    local got
+    local okAsk = Link.ask({ { "NAME", "name" } }, function(v, why) got = { v = v, why = why } end)
+    local askCast = cast[#cast]
+    check("kbd: ask broadcasts to all keyboards",
+        okAsk == true and askCast ~= nil and askCast.op == "ask" and askCast.rid == 1,
+        askCast and askCast.op)
+    -- answers from 11 (not the freshest) still win: any keyboard may answer
+    Link.onRednet(11, { proto = "artkbd", op = "answers", rid = askCast.rid, values = { "BASE" } })
+    local ackTo11, takenCast = false, nil
+    for _, s in ipairs(sent) do if s.msg.op == "ack" and s.id == 11 then ackTo11 = true end end
+    for _, m in ipairs(cast) do if m.op == "taken" and m.rid == askCast.rid then takenCast = m end end
+    check("kbd: first answers win + taken broadcast",
+        got ~= nil and got.v ~= nil and got.v[1] == "BASE" and ackTo11 and takenCast ~= nil,
+        got and got.v and got.v[1])
+    -- a late answer from the other keyboard is nacked, callback not refired
+    Link.onRednet(22, { proto = "artkbd", op = "answers", rid = askCast.rid, values = { "LATE" } })
+    local nackTo22 = false
+    for _, s in ipairs(sent) do if s.msg.op == "nack" and s.id == 22 then nackTo22 = true end end
+    check("kbd: late answers from another keyboard are nacked", nackTo22 and got.v[1] == "BASE")
+    -- offline failover: new ask, then every keyboard goes silent
+    local got2
+    Link.ask({ { "X", "number" } }, function(v, why) got2 = { v = v, why = why } end)
+    now = now + 30 -- hellos at 100/101 are stale: nobody online
+    Link.tick(now)
+    check("kbd: prompt cancels when all keyboards go offline",
+        got2 ~= nil and got2.why == "KEYBOARD OFFLINE", got2 and got2.why)
+    _G.rednet, _G.peripheral, os.clock = savedRednet, savedPeripheral, savedClock
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

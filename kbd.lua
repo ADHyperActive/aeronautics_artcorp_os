@@ -92,7 +92,7 @@ local function waitConfirm(rid, secs)
             return nil
         elseif ev == "rednet_message" and type(b) == "table"
             and b.proto == PROTO then
-            if b.op == "ping" or b.op == "hi" or b.op == "ask" then
+            if b.op == "ping" or b.op == "hi" or b.op == "ask" or b.op == "taken" then
                 ship_out = os.clock()
             end
             if b.op == "hi" then
@@ -104,12 +104,38 @@ local function waitConfirm(rid, secs)
                 os.cancelTimer(t)
                 if b.op == "ack" then return "ack" end
                 return "nack", tostring(b.why or "?")
+            elseif b.op == "taken" and b.rid == rid then
+                ship_out = os.clock()
+                ship_in = os.clock()
+                os.cancelTimer(t)
+                return "taken" -- another keyboard answered it: stand down
             elseif b.op == "ask" then
                 os.queueEvent(ev, a, b, c) -- let the main loop handle it
                 os.cancelTimer(t)
                 return "interrupt"
             end
         end
+    end
+end
+
+-- Non-blocking check: did another keyboard already answer this prompt?
+-- Polls the event queue with a 0-second timer; anything else is re-queued
+-- for the main loop / next read().
+local function checkTaken(rid)
+    local t = os.startTimer(0)
+    while true do
+        local ev, a, b = os.pullEvent()
+        if ev == "timer" and a == t then return false end
+        if ev == "rednet_message" and type(b) == "table" and b.proto == PROTO then
+            if b.op == "taken" and b.rid == rid then return true end
+            if b.op == "ping" or b.op == "ask" or b.op == "hi" or b.op == "taken" then
+                ship_out = os.clock()
+            end
+            if b.op == "hi" or b.op == "ack" or b.op == "nack" or b.op == "taken" then
+                ship_in = os.clock()
+            end
+        end
+        os.queueEvent(ev, a, b) -- not ours / not taken: put it back
     end
 end
 
@@ -121,6 +147,10 @@ local function handleAsk(sender, msg)
     print("")
     local values = {}
     for i, f in ipairs(msg.prompts or {}) do
+        if checkTaken(msg.rid) then
+            print("Another keyboard answered that one.")
+            return
+        end
         -- tell the ship which field we are on (status line on the monitor)
         rawSend({ op = "progress", rid = msg.rid, idx = i })
         while true do
@@ -134,6 +164,11 @@ local function handleAsk(sender, msg)
             end
             print(err)
         end
+    end
+
+    if checkTaken(msg.rid) then
+        print("Another keyboard answered that one.")
+        return
     end
 
     -- visible breadcrumbs: the screen must say something the moment the
@@ -171,6 +206,8 @@ local function handleAsk(sender, msg)
         if term.isColor() then term.setTextColor(colors.red) end
         print("SEND FAILED (modem not open?) - check the modem.")
         if term.isColor() then term.setTextColor(colors.white) end
+    elseif result == "taken" then
+        print("Another keyboard answered that one.")
     elseif result == "interrupt" then
         print("New request incoming...")
     else
@@ -199,14 +236,14 @@ while true do
     elseif ev == "rednet_message" then
         local sender, msg = a, b
         if type(msg) == "table" and msg.proto == PROTO then
-            if msg.op == "ping" or msg.op == "ask" or msg.op == "hi" then
+            if msg.op == "ping" or msg.op == "ask" or msg.op == "hi" or msg.op == "taken" then
                 ship_out = os.clock()
             end
-            if msg.op == "hi" or msg.op == "ack" or msg.op == "nack" then
+            if msg.op == "hi" or msg.op == "ack" or msg.op == "nack" or msg.op == "taken" then
                 ship_in = os.clock()
             end
             if msg.op == "ping" or msg.op == "hi"
-                or msg.op == "ack" or msg.op == "nack" then
+                or msg.op == "ack" or msg.op == "nack" or msg.op == "taken" then
                 if not error_shown then drawHeader() end
             elseif msg.op == "ask" and not busy then
                 busy = true

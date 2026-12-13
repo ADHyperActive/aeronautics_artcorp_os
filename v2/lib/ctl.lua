@@ -230,8 +230,13 @@ function Ctl:attitude(s, dt, pitch_sp, roll_sp)
     -- separate roll gains: a long, narrow hull is far harder to pitch than
     -- to roll, and pitch-level damping makes the light roll axis oscillate
     local rk = a.roll or {}
-    local pP, pD = a.kp * deadband(ep, a.deadband), -a.kd * s.pitch_rate
-    local rP, rD = (rk.kp or a.kp) * deadband(er, rk.deadband or a.deadband), -(rk.kd or a.kd) * s.roll_rate
+    -- Large-angle damping boost: past ~20 deg of error the kd term grows up
+    -- to 1.5x, killing angular momentum BEFORE the hull swings back through
+    -- level (the overshoot-into-flip failure). Inactive in normal hover and
+    -- cruise attitude work, so trim/hover behaviour is unchanged.
+    local function kdBoost(err) return 1 + 0.5 * U.clamp((math.abs(err) - 20) / 40, 0, 1) end
+    local pP, pD = a.kp * deadband(ep, a.deadband), -a.kd * kdBoost(ep) * s.pitch_rate
+    local rP, rD = (rk.kp or a.kp) * deadband(er, rk.deadband or a.deadband), -(rk.kd or a.kd) * kdBoost(er) * s.roll_rate
     local dp = pP + pD + self.pi_ + self.rear_pk * rl
     local dr = rP + rD + self.ri + self.rear_rk * rl
     -- debug (black box): each term's share, prop units, before clamp/scale
@@ -377,11 +382,11 @@ function Ctl:allocate(dt, lift, dp, dr, fwd, yaw, moment_sign)
     -- High side: shift the mean down (up to `reserve`), then shrink the
     -- differential. Low side mirrors it. Altitude takes the small hit,
     -- attitude keeps its authority. The reserve GROWS with the differential
-    -- demand (up to 6): a fixed 2 meant a saturated climb pinned every prop
+    -- demand (up to 7): a fixed 2 meant a saturated climb pinned every prop
     -- at 15 with zero attitude authority left (the obstacle-climb wedge).
     local dem = 0
     for _, p in ipairs(PROPS) do dem = math.max(dem, math.abs(d[p])) end
-    local reserve = U.clamp(math.max(a.reserve or 2, dem * 0.5), 2, 6)
+    local reserve = U.clamp(math.max(a.reserve or 2, dem * 0.65), 2, 7)
     local sat = 0
     local over = -math.huge
     for _, p in ipairs(PROPS) do over = math.max(over, lift + d[p] - 15 * c[p]) end

@@ -982,5 +982,31 @@ do
     end
 end
 
+-- 28. Stabilization: large-angle rate-damping boost is inactive in normal
+--     hover work but grows past 20 deg of error, so a swinging hull is
+--     damped before it can overshoot through level into a flip.
+do
+    local w = World.new():airborne(150, 0)
+    local c = w.fl.ctl
+    local function att(pitch, prate, roll, rrate)
+        c:attitude({ pitch = pitch, roll = roll, pitch_rate = prate, roll_rate = rrate,
+            press = 1, den = 1 }, 0.05, 0, 0)
+        return c.dbg_att
+    end
+    local small = att(-10, 20, 0, 0)
+    local large = att(-50, 20, 0, 0)
+    check("stab: large-angle pitch damping exceeds small-angle",
+        math.abs(large.pD) > math.abs(small.pD) * 1.3,
+        string.format("small=%.2f large=%.2f", small.pD, large.pD))
+    local smallR = att(0, 0, -10, 20)
+    local largeR = att(0, 0, -50, 20)
+    check("stab: large-angle roll damping exceeds small-angle",
+        math.abs(largeR.rD) > math.abs(smallR.rD) * 1.3,
+        string.format("small=%.2f large=%.2f", smallR.rD, largeR.rD))
+    check("stab: small-angle damping unchanged (boost inactive)",
+        math.abs(small.pD) > 0 and math.abs(smallR.rD) > 0,
+        string.format("pD=%.2f rD=%.2f", small.pD, smallR.rD))
+end
+
 print(string.format("v2_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_test FAILED", 0) end

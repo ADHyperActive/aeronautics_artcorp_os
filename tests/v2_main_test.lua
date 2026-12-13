@@ -38,6 +38,8 @@ for i, k in ipairs({ "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top", "s
 end
 WIRED[#WIRED + 1] = string.format("  [%q] = %q,\n", "speaker", "speaker_0")
 WIRED[#WIRED + 1] = string.format("  [%q] = %q,\n", "sensor_down_rear", "optical_sensor_8")
+WIRED[#WIRED + 1] = string.format("  [%q] = %q,\n", "second_monitor", "monitor_5")
+WIRED[#WIRED + 1] = string.format("  [%q] = %q,\n", "speaker2", "speaker_1")
 WIRED = table.concat(WIRED) .. "}\n"
 files["config/assignments_atlas.lua"] = WIRED
 files["v2/data/tour_done"] = "1"
@@ -541,13 +543,15 @@ sim = w.sim
 local ORDER = { "input_1", "input_2", "aux_relay", "engine_relay", "output_FL", "output_FR", "output_RL", "output_RR",
     "output_REAR", "controller_FL", "controller_FR", "controller_RL", "controller_RR", "controller_REAR", "main_monitor",
     "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top", "sensor_fwd_bottom",
-    "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear", "speaker" }
+    "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear", "speaker", "second_monitor", "speaker2" }
 local alias, net = {}, { back = "modem" } -- the computer's own modem stays: never a device
 for i, k in ipairs(ORDER) do
     local n = k == "main_monitor" and "monitor_4"
         or k:match("^controller_") and ("create_rotation_speed_controller_" .. (i - 9))
         or k:match("^sensor_") and ("optical_sensor_" .. (i - 15))
         or k == "speaker" and "speaker_0"
+        or k == "second_monitor" and "monitor_5"
+        or k == "speaker2" and "speaker_1"
         or ("redstone_relay_" .. (20 + i))
     if cfg.peripherals[k] then alias[n] = cfg.peripherals[k] end
 end
@@ -591,18 +595,21 @@ do
             or k:match("^controller_") and ("create_rotation_speed_controller_" .. (i - 9))
             or k:match("^sensor_") and ("optical_sensor_" .. (i - 15))
             or k == "speaker" and "speaker_0"
+            or k == "second_monitor" and "monitor_5"
+            or k == "speaker2" and "speaker_1"
             or ("redstone_relay_" .. (20 + i))
         at(t0 + 1 + i * 0.5, function()
             net[n] = k == "main_monitor" and "monitor"
-                or k == "speaker" and "speaker"
+                or k:match("^speaker") and "speaker"
+                or k == "second_monitor" and "monitor"
                 or k:match("^controller_") and "Create_RotationSpeedController"
                 or k:match("^sensor_") and "optical_sensor" or "redstone_relay"
             return { "peripheral", n }
         end)
     end
-    at(t0 + 14, function() wz.printer = Tm.text() return { "key", 31 } end) -- S: no printer
+    at(t0 + 15, function() wz.printer = Tm.text() return { "key", 31 } end) -- S: no printer
     -- 3 s later the OS is up: the tour (never seen) is on the start screen
-    at(t0 + 18, function()
+    at(t0 + 21, function()
         wz.term_after = Tm.text()
         wz.tour = require("ui")._last and require("ui")._last.tour ~= nil
         return { "terminate" }
@@ -618,7 +625,7 @@ do
     os.pullEventRaw, _G.term, _G.keys = raw, saved_term, saved_keys
     check("wizard first: ran", okW, errW)
     check("wizard first: on the terminal, all modems out first", wz.intro and wz.intro:find("Disconnect ALL modems", 1, true) ~= nil, wz.intro)
-    check("wizard first: printer offered after the 24 roles", wz.printer and wz.printer:find("Press S to skip", 1, true) ~= nil, wz.printer)
+    check("wizard first: printer offered after the 26 roles", wz.printer and wz.printer:find("Press S to skip", 1, true) ~= nil, wz.printer)
     local A = load(files["config/assignments_atlas.lua"] or "return nil")()
     check("wizard first: assignments written", type(A) == "table" and A.config_version == "1.4")
     check("wizard first: world names, in order", A and A.input_1 == "redstone_relay_21" and A.output_REAR == "redstone_relay_29"
@@ -626,7 +633,8 @@ do
         and A.controller_REAR == "create_rotation_speed_controller_5"
         and A.main_monitor == "monitor_4" and A.sensor_fwd_left == "optical_sensor_1"
         and A.sensor_down_right == "optical_sensor_7" and A.speaker == "speaker_0"
-        and A.sensor_down_rear == "optical_sensor_8" and A.printer == nil)
+        and A.sensor_down_rear == "optical_sensor_8" and A.second_monitor == "monitor_5"
+        and A.speaker2 == "speaker_1" and A.printer == nil)
     local log = files["v2/data/log.txt"] or ""
     check("wizard first: OS started on them, nothing missing", log:find("missing peripherals", 1, true) == nil
         and log:find("screen monitor_4: 348x216 px", 1, true) ~= nil, log:sub(-600))

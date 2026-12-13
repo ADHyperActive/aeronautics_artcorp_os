@@ -65,11 +65,11 @@ end
 -- -------------------------------------------------------------- widgets
 
 function UI:hit(x, y, w, h, action)
-    self.hits[#self.hits + 1] = { x = x, y = y, w = w, h = h, action = action }
+    self.hits[#self.hits + 1] = { x = x, y = y, w = w, h = h, action = action, mon = self.hitMon or "main" }
 end
 
 function UI:part(id, sig, fn)
-    if self.sig[id] ~= sig then
+    if self.forceAll or self.sig[id] ~= sig then
         self.sig[id] = sig
         fn()
     end
@@ -1286,10 +1286,58 @@ function UI:terrainPopup(m)
     end
 end
 
+-- Second-display STATUS strip: NOMINAL when nothing is wrong; otherwise the
+-- worst active warning. Warning popups live here instead of overlaying the
+-- second screen (and the main screen omits its obstacle popup while a
+-- second display is fitted).
+function UI:statusStrip(m)
+    local W, H = D.W, D.H
+    local fl = m.fl
+    local text, col = "NOMINAL", C.good
+    local ter = fl and fl.terrain
+    if m.update then
+        text, col = "UPDATING OS: " .. tostring(m.update.stage or ""), C.accent
+    elseif ter then
+        text, col = "OBSTACLE DETECTED  " .. string.format("%.0f m", ter.dist or 0), C.bad
+    elseif m.alarm == "urgent" then
+        text, col = "URGENT: DESCENT / ENGINE", C.bad
+    elseif m.alarm == "flipped" then
+        text, col = "VEHICLE FLIPPED", C.bad
+    elseif m.alarm == "stuck" then
+        text, col = "VEHICLE STUCK", C.warn
+    elseif m.alarm == "obstacle" then
+        text, col = "OBSTACLE DETECTED", C.bad
+    else
+        for _, a in ipairs(m.alerts or {}) do
+            if a.level == "bad" then text, col = a.text, C.bad break end
+            if a.level == "warn" and col == C.good then text, col = a.text, C.warn end
+        end
+    end
+    local sh = 34
+    local sy = H - TAB_H - sh - 2
+    D.rect(6, sy, W - 12, sh, C.panel2)
+    D.frame(6, sy, W - 12, sh, col)
+    D.text(W / 2, sy + 11, text, col, C.panel2, 2, "c")
+end
+
 function UI:render(m)
     if not D.ok then return end
+    local second = m.second == true
+    local mainHits
+    if second then
+        -- second-display pass: keep the main screen's hits (tagged "main"),
+        -- register this pass's hits tagged "second", force every part to
+        -- draw (signatures are shared with the main canvas)
+        mainHits = {}
+        for _, h in ipairs(self.hits) do if h.mon ~= "second" then mainHits[#mainHits + 1] = h end end
+        self.hits = {}
+        self.hitMon = "second"
+        self.forceAll = true
+    else
+        self.hitMon = "main"
+    end
     D.begin()
-    if self.tour then
+    if self.tour and not second then
         local ok, err = pcall(self.tourFrame, self, m)
         D.dry, D.keep = false, nil -- an error must not leave the screen dimmed
         D.finish()
@@ -1298,12 +1346,13 @@ function UI:render(m)
     end
     if m.power ~= "on" then
         self:splash(m)
+        if second then self.hits = mainHits self.hitMon = "main" self.forceAll = false end
         D.finish()
         return
     end
     local calActive = m.fl and (m.fl.cal or m.fl.sweep or m.fl.sweep_pending) or nil
     if calActive ~= self.calShown then self.calShown = calActive self.full = true end
-    local full = self.full or self.screen ~= self.tab
+    local full = second or self.full or self.screen ~= self.tab
     if full then
         self.hits = {}
         self:chrome(m)
@@ -1321,8 +1370,15 @@ function UI:render(m)
             if self.hits[i].action:match("^tab:") then table.remove(self.hits, i) end
         end
     elseif fn then fn(self, m, full) end
-    self:updatePopup(m)
-    self:terrainPopup(m)
+    if not second then self:updatePopup(m) end
+    if not m.hasSecond then self:terrainPopup(m) end -- warnings live in the second display's STATUS strip when fitted
+    if second then
+        self:statusStrip(m)
+        for _, h in ipairs(self.hits) do mainHits[#mainHits + 1] = h end
+        self.hits = mainHits
+        self.hitMon = "main"
+        self.forceAll = false
+    end
     D.finish()
 end
 
@@ -1335,11 +1391,11 @@ function UI:repeated(a, now)
     return a ~= nil and last ~= nil and last.a == a and now - last.t < 0.5
 end
 
-function UI:touch(px, py)
+function UI:touch(px, py, mon)
     local hits = self.tour and (self.tour.hits or {}) or self.hits
     for i = #hits, 1, -1 do
         local h = hits[i]
-        if px >= h.x and px < h.x + h.w and py >= h.y and py < h.y + h.h then return h.action end
+        if (h.mon or "main") == (mon or "main") and px >= h.x and px < h.x + h.w and py >= h.y and py < h.y + h.h then return h.action end
     end
 end
 

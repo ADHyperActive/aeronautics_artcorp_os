@@ -900,6 +900,7 @@ local function model()
         confirm = app.confirm, clutch = app.power == "on" and HW.feature("clutch"),
         last_ap = app.last_ap, tuned = tunedList(),
         update = app.update_stage and { stage = app.update_stage, frac = app.update_frac or 0 } or nil,
+        hasSecond = app.second_mon ~= nil, alarm = HW.alarmKind(),
     }
 end
 
@@ -1085,11 +1086,25 @@ end
 -- The cockpit screen: the configured monitor, unless another attached
 -- monitor is bigger (a monitor wall that came apart leaves the configured
 -- name on one small piece). Every monitor seen is written to the log.
+local function findSecondMonitor()
+    local want = app.cfg.ship.peripherals.second_monitor
+    app.second_name, app.second_mon = nil, nil
+    if not want then return nil end
+    local m = peripheral.wrap(want)
+    if m and peripheral.getType(want) == "monitor" then
+        app.second_name, app.second_mon = want, m
+        U.log("second display %s connected", want)
+        return m
+    end
+    U.log("second display %s: not a monitor / not connected", want)
+    return nil
+end
+
 local function findMonitor()
     local want = app.cfg.ship.peripherals.main_monitor
     local best, best_name, best_area = nil, nil, -1
     for _, name in ipairs(peripheral.getNames()) do
-        if peripheral.getType(name) == "monitor" then
+        if peripheral.getType(name) == "monitor" and name ~= app.second_name then
             local m = peripheral.wrap(name)
             local ok, w, h = pcall(m.getSize)
             local area = ok and (w * h) or 0
@@ -1105,6 +1120,7 @@ local function findMonitor()
         U.log("using %s instead of configured %s (bigger)", best_name, tostring(want))
     end
     app.mon_name = best_name
+    app.main_mon = best
     return best
 end
 
@@ -1209,6 +1225,7 @@ function Main.run(opts)
     Nav.init(ROOT, cfg.slot)
     Link.open()
     app.ui = UI.new()
+    findSecondMonitor() -- first: the main finder must not claim the big display
     local mon = findMonitor()
     if mon then
         initScreen(mon)
@@ -1336,6 +1353,18 @@ function Main.run(opts)
                     if frames == 1 or frames == 50 then
                         U.log("frame %d drawn (%s) in %.2f s", frames, app.power, os.clock() - t0)
                     end
+                    if app.second_mon then
+                        D.init(app.second_mon, app.cfg.tune.ui.palette)
+                        local m2 = model()
+                        m2.second = true
+                        local ok2, err3 = xpcall(function() app.ui:render(m2) end, trace)
+                        if not ok2 then
+                            print("[UI2] " .. tostring(err3):match("^[^\n]*"))
+                            U.log("second screen error: %s", err3)
+                            app.ui:invalidate()
+                        end
+                        if app.main_mon then D.init(app.main_mon, app.cfg.tune.ui.palette) end
+                    end
                 end
             end
             wait(1 / math.max(cfg.tune.ui.fps, 1))
@@ -1366,8 +1395,9 @@ function Main.run(opts)
                 if D.ok then px, py = ev[3] - 1, ev[4] - 1
                 else px, py = (ev[3] - 1) * 6 + 3, (ev[4] - 1) * 9 + 4 end
                 local a
-                if ev[2] == app.mon_name and D.ok then a = app.ui:touch(px, py) end
-                local what = a or (ev[2] ~= app.mon_name and ("other monitor " .. tostring(ev[2]))
+                local mon = ev[2] == app.mon_name and "main" or ev[2] == app.second_name and "second" or nil
+                if mon and D.ok then a = app.ui:touch(px, py, mon) end
+                local what = a or (not mon and ("other monitor " .. tostring(ev[2]))
                     or (D.ok and "nothing there" or "no graphics"))
                 if app.ui:repeated(a, os.clock()) then
                     what = what .. " (held: repeat ignored)"
@@ -1379,6 +1409,7 @@ function Main.run(opts)
             elseif e == "monitor_resize" then
                 -- monitors can be rebuilt (CC logs "Monitor is malformed, resetting")
                 U.log("monitor_resize %s", tostring(ev[2]))
+                findSecondMonitor()
                 local mon2 = findMonitor()
                 if mon2 and initScreen(mon2) then app.ui:invalidate() end
             elseif e == "rednet_message" then
@@ -1393,6 +1424,7 @@ function Main.run(opts)
                 U.log("%s %s (missing now: %s)", e, tostring(ev[2]),
                     #app.missing > 0 and table.concat(app.missing, ", ") or "none")
                 if e == "peripheral" and (not D.ok or peripheral.getType(ev[2]) == "monitor") then
+                    findSecondMonitor()
                     local mon2 = findMonitor()
                     if mon2 and initScreen(mon2) then app.ui:invalidate() end
                 end

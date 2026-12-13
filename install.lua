@@ -9,7 +9,7 @@
 -- a moving branch silently changes what ships get, and a half-updated
 -- install is a broken ship. Bump REF deliberately when releasing, and only
 -- to a commit that is already pushed (an unpushed SHA 404s every file).
-local REF = "96d0516474848f2270fe7ff02ddc2a313aa8ddbd"
+local REF = "469e36d219acc3009a5fa7556e0019fb7f09c2f5"
 local BASE_URL = "https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/" .. REF
 
 -- { repo path, path on the computer }. startup.lua is the thin wrapper the

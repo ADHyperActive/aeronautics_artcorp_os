@@ -1346,7 +1346,10 @@ function UI:render(m)
     end
     if m.power ~= "on" then
         self:splash(m)
-        if second then self.hits = mainHits self.hitMon = "main" self.forceAll = false end
+        if second then
+            for _, h in ipairs(self.hits) do mainHits[#mainHits + 1] = h end
+            self.hits = mainHits self.hitMon = "main" self.forceAll = false
+        end
         D.finish()
         return
     end

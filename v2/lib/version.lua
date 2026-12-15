@@ -5,6 +5,7 @@
 -- start-up, in the log and on the error screen; the cockpit screen (start
 -- screen, SHIP tab) shows the number only. Newest first.
 local history = {
+    { "2.83", "REMOVE", "second display, second speaker and multiple-keyboard support removed (single monitor/keyboard/speaker restored), and the bridge launcher removed: startup now runs only the flight OS; the installer strips the removed roles from live atlases on update" },
     { "2.82", "SPLASH FIX", "second display splash branch now concatenates hits like the main flow instead of replacing them, so the START ENGINES button works from the second display too (it was silently dropped, leaving engine start main-screen only)" },
     { "2.81", "SECOND DISPLAY", "optional second 5x3 display (skippable wizard role): renders the full UI on its larger canvas with a dedicated STATUS strip (NOMINAL, or the worst active warning: obstacle/stuck/flipped/urgent/alert) instead of overlay popups, touches from either monitor drive the same controls, the main obstacle popup is suppressed while it is fitted, and a second speaker role rings the same alarm patterns at that station" },
     { "2.80", "MULTI KBD", "multiple keyboard computers supported by auto-discovery: asks broadcast to every online kbd unit, the first answers win, the ship broadcasts 'taken' so the other keyboards stand down instead of hanging on a dead prompt, and kbd.lua checks for 'taken' between fields and while awaiting confirmation" },

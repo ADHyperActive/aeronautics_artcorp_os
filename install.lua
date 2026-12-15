@@ -13,7 +13,7 @@ local REF = "aee7ead5b3a775c33235b721acbac9b41b6a1f9f"
 local BASE_URL = "https://raw.githubusercontent.com/ADHyperActive/aeronautics_artcorp_os/" .. REF
 
 -- { repo path, path on the computer }. startup.lua is the thin wrapper the
--- ship boots: it runs bridge.lua and aeronautics_artcorp_os.lua (boot.lua
+-- ship boots: it runs aeronautics_artcorp_os.lua (boot.lua
 -- from the repo) side by side.
 local files = {
     { "startup.lua", "startup" },
@@ -72,7 +72,7 @@ end
 -- setup steps without them.
 local MERGE_ROLES = { "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top",
     "sensor_fwd_bottom", "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear",
-    "speaker", "second_monitor", "speaker2" }
+    "speaker" }
 
 local function isLiveConfig(path)
     return path == "config/atlas.lua" and fs.exists("config/assignments_atlas.lua")
@@ -92,7 +92,9 @@ local function mergeOptionalRoles(localText)
     local fixed = inner:gsub('"%s+"', '", "')
     -- radars removed in v2.79: strip their entries from preserved atlases
     fixed = fixed:gsub('"radar_down",%s*', ''):gsub('"radar",%s*', '')
+        :gsub('"second_monitor",%s*', ''):gsub('"speaker2",%s*', '')
         :gsub('%s*,%s*"radar_down"', ''):gsub('%s*,%s*"radar"', '')
+        :gsub('%s*,%s*"second_monitor"', ''):gsub('%s*,%s*"speaker2"', '')
     local missing = {}
     for _, k in ipairs(MERGE_ROLES) do
         if not localText:find('"' .. k .. '"', 1, true) then missing[#missing + 1] = '"' .. k .. '"' end

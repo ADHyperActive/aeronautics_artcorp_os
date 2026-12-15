@@ -59,8 +59,6 @@ local DESC = {
     sensor_down_rear = "Optical sensor: downward beam, rear",
     printer = "Network printer (flight reports)",
     speaker = "Audio speaker",
-    second_monitor = "Second display (5x3: status + controls)",
-    speaker2 = "Audio speaker (second station)",
 }
 Wiz.DESC = DESC
 
@@ -76,7 +74,7 @@ local ORDER = {
     sensor_fwd_left = 10.1, sensor_fwd_right = 10.2, sensor_fwd_top = 10.3,
     sensor_fwd_bottom = 10.4, sensor_down_front = 10.5, sensor_down_left = 10.6,
     sensor_down_right = 10.7, sensor_down_rear = 10.8,
-    second_monitor = 10.9, speaker = 11, speaker2 = 11.1, printer = 12,
+    speaker = 11, printer = 12,
 }
 
 -- Seconds without a new device before the "is it connected?" hint.
@@ -91,7 +89,7 @@ function Wiz.steps(ship)
     local steps, seen = {}, {}
     for key, name in pairs(ship.peripherals or {}) do
         if type(name) == "string" and name ~= "" and key ~= "printer" and key ~= "kbd_computer" then
-            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key, skippable = key == "speaker" or key == "speaker2" or key == "second_monitor" }
+            steps[#steps + 1] = { key = key, target = name, desc = DESC[key] or key, skippable = key == "speaker" }
             seen[key] = true
         end
     end
@@ -103,7 +101,7 @@ function Wiz.steps(ship)
     for _, key in ipairs(ship.optional_peripherals or {}) do
         if not seen[key] and key ~= "printer" then
             seen[key] = true
-            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true, skippable = key == "speaker" or key == "speaker2" or key == "second_monitor" }
+            steps[#steps + 1] = { key = key, target = key, desc = DESC[key] or key, optional = true, skippable = key == "speaker" }
         end
     end
     return steps
@@ -247,8 +245,6 @@ end
 -- What a role should be, for the "unexpected type" flag.
 local function expected(key)
     if key == "main_monitor" or key:match("monitor") then return "monitor" end
-    if key == "second_monitor" then return "monitor" end
-    if key == "speaker2" then return "speaker" end
     if key == "printer" or key == "speaker" then return key end
     if key:match("^controller_") then return "Create_RotationSpeedController" end
     if key:match("^sensor_") then return "optical_sensor" end

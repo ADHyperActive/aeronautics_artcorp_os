@@ -11,10 +11,10 @@ end
 local src = io.open("boot.lua"):read("a")
 check("launcher never reads the terminal", not src:find("read%(") and not src:find("pullEvent"))
 local startupSrc = io.open("startup.lua"):read("a")
-check("startup runs bridge.lua and the OS side by side",
-    startupSrc:find('shell.run, "bridge.lua"', 1, true) ~= nil
-    and startupSrc:find('shell.run("aeronautics_artcorp_os.lua")', 1, true) ~= nil
-    and startupSrc:find("waitForAny", 1, true) ~= nil)
+check("startup runs only the OS (no bridge)",
+    startupSrc:find('shell.run("aeronautics_artcorp_os.lua")', 1, true) ~= nil
+    and startupSrc:find("bridge", 1, true) == nil
+    and startupSrc:find("waitForAny", 1, true) == nil)
 
 local function runLauncher(plan)
     local calls, shown, slept = {}, {}, 0

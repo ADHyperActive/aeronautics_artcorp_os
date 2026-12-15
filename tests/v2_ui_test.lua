@@ -467,36 +467,5 @@ do
     SC.ui:invalidate()
 end
 
--- second display pass: status strip renders, touches route by target monitor
-do
-    worlds.hover.fl.terrain = { key = "sensor_fwd_left", dist = 42, block = "minecraft:stone", react = 190 }
-    SC.ui:setTab("fly")
-    SC.ui:render(SC.base(worlds.hover))
-    local m2 = SC.base(worlds.hover)
-    m2.second = true
-    SC.mon.errors = {}
-    local okS, errS = pcall(SC.ui.render, SC.ui, m2)
-    check("second display: renders with status strip", okS, errS)
-    check("second display: no draw errors", #SC.mon.errors == 0, SC.mon.errors[1])
-    check("second display: touches route to second hits", SC.ui:touch(W / 2, H - 8, "second") ~= nil)
-    check("second display: main hits still route", SC.ui:touch(W / 2, H - 8, "main") ~= nil)
-    -- splash (power off): START must route from BOTH displays (the splash
-    -- branch previously discarded the second pass's hits)
-    local mOff = SC.base(worlds.parked)
-    mOff.power = "off"
-    SC.ui:render(mOff)
-    local mOff2 = SC.base(worlds.parked)
-    mOff2.power = "off"
-    mOff2.second = true
-    local okOff, errOff = pcall(SC.ui.render, SC.ui, mOff2)
-    check("second display: splash renders", okOff, errOff)
-    check("second display: splash START routes (second)", SC.ui:touch(W / 2, 128, "second") == "boot",
-        SC.ui:touch(W / 2, 128, "second"))
-    check("second display: splash START routes (main)", SC.ui:touch(W / 2, 128, "main") == "boot",
-        SC.ui:touch(W / 2, 128, "main"))
-    worlds.hover.fl.terrain = nil
-    SC.ui:invalidate()
-end
-
 print(string.format("v2_ui_test: %d passed, %d failed", passed, failed))
 if failed > 0 then error("v2_ui_test FAILED", 0) end

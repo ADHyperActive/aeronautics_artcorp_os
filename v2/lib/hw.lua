@@ -331,15 +331,11 @@ end
 function HW.alarmTick(now)
     local kind = alarmState.kind
     if not kind then return end
+    local d = dev.speaker
+    if not d or type(d.playSound) ~= "function" then return end
     now = now or os.clock()
     if now < alarmState.nextAt then return end
-    -- both stations hear it: main speaker plus the second display's speaker
-    for _, key in ipairs({ "speaker", "speaker2" }) do
-        local d = dev[key]
-        if d and type(d.playSound) == "function" then
-            pcall(d.playSound, "minecraft:block.bell.use", 1.0, 1.0)
-        end
-    end
+    pcall(d.playSound, "minecraft:block.bell.use", 1.0, 1.0)
     local p = ALARM_PATTERNS[kind]
     alarmState.count = alarmState.count + 1
     if p.rings > 0 and alarmState.count >= p.rings then

@@ -194,6 +194,5 @@ return {
     -- so boot never blocks on it.
     optional_peripherals = { "aux_relay", "engine_relay",
         "sensor_fwd_left", "sensor_fwd_right", "sensor_fwd_top", "sensor_fwd_bottom",
-        "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear", "speaker",
-        "second_monitor", "speaker2" },
+        "sensor_down_front", "sensor_down_left", "sensor_down_right", "sensor_down_rear", "speaker" },
 }

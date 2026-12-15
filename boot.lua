@@ -1,5 +1,5 @@
 -- ArtCorp Flight OS launcher. Installed as aeronautics_artcorp_os.lua and
--- run by startup.lua alongside bridge.lua (see startup.lua).
+-- run by startup.lua (see startup.lua).
 --
 -- The ship computer sits in a server room the pilot cannot reach in
 -- flight, so this never waits for terminal input (only the one-time
